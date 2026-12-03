@@ -32,6 +32,7 @@ backend\.venv\Scripts\python.exe -m uvicorn main:app --app-dir backend --port 80
 | `GET /api/health` | стан сервера і чи задано ключ FIRMS |
 | `GET /api/weather?lat=..&lon=..` | поточна погода в точці |
 | `GET /api/search?q=..` | пошук місця |
+| `GET /api/risk?lat=..&lon=..` | *(планується)* індекс ризику пожежі 0–100, фактори і прогноз на 7 днів; поки його немає, фронтенд показує демо-дані |
 | `GET /api/firms/status` | скільки запитів до NASA FIRMS використано (ліміт 5000 / 10 хв) |
 
 ## Структура
@@ -43,6 +44,8 @@ frontend/  HTML + CSS + JS, карта на Leaflet
   js/map.js      карта і підкладки
   js/status.js   індикатор стану сервера
   js/weather.js  клік по карті → погода
+  js/risk-data.js дані ризику: /api/risk або демо-заглушка
+  js/risk.js     панель «Ризик пожежі» (шкала, фактори, графік)
   js/search.js   пошук місць
 ```
 
