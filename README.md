@@ -38,6 +38,12 @@ backend\.venv\Scripts\python.exe -m uvicorn main:app --app-dir backend --port 80
 ```
 backend/   FastAPI сервер (також віддає фронтенд)
 frontend/  HTML + CSS + JS, карта на Leaflet
+  js/utils.js    форматування (fmt, compass, escapeHtml)
+  js/api.js      запити до бекенду (getJson)
+  js/map.js      карта і підкладки
+  js/status.js   індикатор стану сервера
+  js/weather.js  клік по карті → погода
+  js/search.js   пошук місць
 ```
 
 ## Джерела даних
