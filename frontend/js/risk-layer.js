@@ -3,6 +3,7 @@
 // Як це працює: після кожного зсуву чи зуму беремо сітку ризику (risk-grid.js) трохи більшу за екран,
 // малюємо її в маленьку картинку (1 піксель картинки ≈ RISK_LAYER_PIXEL пікселів екрана),
 // плавно змішуючи значення між вузлами, і кладемо картинку на карту. Браузер сам її згладжує при розтягуванні.
+// День прогнозу береться з forecast.js (повзунок під картою), повзунок показується разом із шаром.
 
 const RISK_LAYER_PIXEL = 4;      // більше — швидше, але розмитіше
 const RISK_LAYER_PAD = 0.25;     // запас навколо екрана, щоб при перетягуванні не було порожніх країв
@@ -118,14 +119,18 @@ const RiskLayer = L.Layer.extend({
     this.overlays = L.layerGroup(); // поточна картинка (і попередня, поки нова вантажиться)
     this.overlay = null;
     this.grid = null;
-    this.day = 0;            // 0 — сьогодні; повзунок прогнозу змінюватиме через setDay()
+    this.day = getForecastDay(); // 0 — сьогодні … 6; змінюється повзунком прогнозу
     this.requestId = 0;
     this.timer = null;
+    this.ready = Promise.resolve(); // виконується, коли на карті намальовано поточний день
     this.legend = new RiskLegendControl();
+    this.forecast = new ForecastControl({ whenReady: () => this.ready });
+    onForecastDayChange((day) => this.setDay(day));
   },
 
   onAdd(map) {
     this.legend.addTo(map);
+    this.forecast.addTo(map);
     this.overlays.addTo(map);
     map.on("moveend", this.scheduleUpdate, this);
     map.on("mousemove", this.onMouseMove, this);
@@ -141,11 +146,16 @@ const RiskLayer = L.Layer.extend({
     map.removeLayer(this.overlays);
     this.overlay = null;
     this.legend.remove();
+    this.forecast.remove();
   },
 
   setDay(day) {
+    if (day === this.day) return;
     this.day = day;
-    if (this._map) this.update();
+    if (this._map) {
+      clearTimeout(this.timer);
+      this.update();
+    }
   },
 
   scheduleUpdate() {
@@ -153,34 +163,45 @@ const RiskLayer = L.Layer.extend({
     this.timer = setTimeout(() => this.update(), RISK_LAYER_DEBOUNCE);
   },
 
-  async update() {
+  update() {
+    this.ready = this.draw();
+    return this.ready;
+  },
+
+  async draw() {
     const map = this._map;
     if (!map) return;
     const id = ++this.requestId;
+    const day = this.day;
     const bounds = map.getBounds().pad(RISK_LAYER_PAD);
     this.legend.setSource(null, true);
 
     let grid;
     try {
-      grid = await fetchRiskGrid(bounds, this.day);
+      grid = await fetchRiskGrid(bounds, day);
     } catch (err) {
       if (id !== this.requestId) return;
       this.legend.setSource(null, false);
       this.legend.hoverEl.textContent = `Не вдалося завантажити ризик: ${err.message}`;
       return;
     }
-    if (id !== this.requestId || !this._map) return; // за цей час карту вже зсунули або шар вимкнули
+    if (id !== this.requestId || !this._map) return; // за цей час карту вже зсунули, змінили день або вимкнули шар
 
     // Картинку кладемо рівно на область сітки, обрізану до меж світу.
     const area = L.latLngBounds([[grid.south, grid.west], [grid.north, grid.east]]);
     const url = drawRiskImage(grid, area, map.getZoom());
     const next = L.imageOverlay(url, area, { pane: "riskPane", interactive: false, className: "risk-overlay" });
     const previous = this.overlay;
-    next.once("load", () => { if (previous) this.overlays.removeLayer(previous); }); // без блимання при заміні
+    const loaded = new Promise((resolve) => next.once("load error", resolve));
+    loaded.then(() => { if (previous) this.overlays.removeLayer(previous); }); // без блимання при заміні
     this.overlays.addLayer(next);
     this.overlay = next;
     this.grid = grid;
     this.legend.setSource(grid, false);
+
+    // Наперед готуємо наступний день, щоб повзунок і «програти тиждень» перемикались без затримки.
+    if (day + 1 < FORECAST_DAYS) fetchRiskGrid(bounds, day + 1).catch(() => {});
+    await loaded;
   },
 
   onMouseMove(e) {

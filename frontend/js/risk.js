@@ -1,4 +1,5 @@
 // Панель «Ризик пожежі»: після кліку по карті показує індекс 0–100, рівень, фактори і прогноз на 7 днів.
+// День, вибраний повзунком прогнозу (forecast.js), підсвічується на графіку; клік по стовпчику обирає день.
 
 const riskPanel = document.getElementById("risk-panel");
 let riskRequestId = 0; // щоб відповідь на старий клік не перезаписала новішу
@@ -52,8 +53,9 @@ function riskChartSvg(forecast = []) {
     const dayName = i === 0 ? "Сьог." : WEEKDAYS[date.getDay()];
     const cx = x + barWidth / 2;
     return `
-      <g>
-        <title>${escapeHtml(day.date)}: ${day.score} — ${level.label.toLowerCase()} ризик</title>
+      <g class="risk-chart-col${i === getForecastDay() ? " is-selected" : ""}" data-day="${i}">
+        <title>${escapeHtml(day.date)}: ${day.score} — ${level.label.toLowerCase()} ризик. Клікніть, щоб показати цей день на карті</title>
+        <rect x="${i * slot + 1}" y="0" width="${slot - 2}" height="${height}" rx="6" class="risk-chart-highlight"/>
         <rect x="${x}" y="${y}" width="${barWidth}" height="${barHeight}" rx="3" fill="${level.color}"/>
         <text x="${cx}" y="${y - 5}" class="risk-chart-value">${day.score}</text>
         <text x="${cx}" y="${height - 16}" class="risk-chart-day">${dayName}</text>
@@ -81,6 +83,19 @@ function renderRisk(risk) {
     <h3>Прогноз на 7 днів</h3>
     ${riskChartSvg(risk.forecast)}`;
 }
+
+function highlightRiskChartDay(day) {
+  for (const col of riskPanel.querySelectorAll(".risk-chart-col")) {
+    col.classList.toggle("is-selected", Number(col.dataset.day) === day);
+  }
+}
+onForecastDayChange(highlightRiskChartDay);
+
+// Клік по стовпчику графіка — перемкнути карту на цей день.
+riskPanel.addEventListener("click", (event) => {
+  const col = event.target.closest(".risk-chart-col");
+  if (col) setForecastDay(col.dataset.day);
+});
 
 map.on("click", async (event) => {
   const { lat, lng } = event.latlng.wrap();
