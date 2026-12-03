@@ -156,8 +156,7 @@ html, body {
 .risk-scale { position: relative; height: 10px; }
 .risk-scale-bar {
   height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(to right, #3ccf7a 0%, #f2c94c 25%, #ff8a2b 50%, #ff4d4d 75%, #c03aff 100%);
+  border-radius: 999px; /* колір задає riskGradientCss() у risk-data.js */
 }
 .risk-scale-marker {
   position: absolute;
@@ -188,10 +187,53 @@ html, body {
 .risk-chart .risk-chart-day { font-size: 10px; }
 .risk-chart .risk-chart-date { font-size: 9px; }
 
+/* ---------- map layers toggle ---------- */
+.layer-toggle { display: flex; background: var(--panel); overflow: hidden; }
+.leaflet-touch .layer-toggle { border-color: rgba(0, 0, 0, .4); }
+.layer-toggle-btn {
+  padding: 7px 11px;
+  border: 0;
+  background: var(--panel);
+  color: var(--muted);
+  font: 600 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  cursor: pointer;
+}
+.layer-toggle-btn + .layer-toggle-btn { border-left: 1px solid var(--border); }
+.layer-toggle-btn:hover:not(:disabled) { color: var(--text); }
+.layer-toggle-btn[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.layer-toggle-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ---------- risk layer legend ---------- */
+.risk-legend {
+  width: 220px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(27, 30, 38, .92);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .35);
+}
+.risk-legend-title { font-weight: 700; font-size: 13px; margin-bottom: 8px; }
+.risk-legend-source { color: var(--muted); font-weight: 500; cursor: help; }
+.risk-legend-bar { height: 10px; border-radius: 999px; }
+.risk-legend-ticks { position: relative; height: 14px; margin-top: 3px; color: var(--muted); font-size: 10px; }
+.risk-legend-ticks span { position: absolute; transform: translateX(-50%); }
+.risk-legend-ticks span:first-child { transform: none; }
+.risk-legend-ticks span:last-child { transform: translateX(-100%); }
+.risk-legend-levels { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
+.risk-legend-levels li { display: flex; align-items: center; white-space: nowrap; }
+.risk-legend-range { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.risk-legend-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.risk-legend-hover { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--muted); min-height: 16px; }
+.risk-legend-hover b { font-size: 13px; }
+
 /* ---------- mobile ---------- */
 @media (max-width: 800px) {
   .subtitle { display: none; }
   .layout { flex-direction: column; }
   #map { flex: none; height: 60%; }
   .sidebar { width: 100%; flex: 1; border-left: 0; border-top: 1px solid var(--border); }
+  .risk-legend { width: 180px; padding: 8px 10px; }
+  .risk-legend-levels, .risk-legend-hover { display: none; }
 }
