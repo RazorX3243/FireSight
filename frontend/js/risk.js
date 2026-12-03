@@ -9,7 +9,7 @@ function riskScaleHtml(score) {
   const ticks = RISK_LEVELS.map((l) => `<span style="left:${l.min}%">${l.min}</span>`).join("");
   return `
     <div class="risk-scale" role="img" aria-label="Шкала ризику, значення ${score} зі 100">
-      <div class="risk-scale-bar"></div>
+      <div class="risk-scale-bar" style="background:${riskGradientCss()}"></div>
       <div class="risk-scale-marker" style="left:${score}%"></div>
     </div>
     <div class="risk-scale-ticks">${ticks}<span style="left:100%">100</span></div>`;
