@@ -236,6 +236,61 @@ html, body {
 .fire-popup td:first-child { color: var(--muted); padding-right: 12px; white-space: nowrap; }
 .fire-popup .muted { font-size: 12px; }
 
+/* ---------- fire risk ---------- */
+.panel h3 { margin: 14px 0 6px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+
+.badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  vertical-align: middle;
+  cursor: help;
+}
+
+.risk-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.risk-score { font-size: 44px; font-weight: 800; line-height: 1; min-width: 64px; }
+.risk-level { font-size: 18px; font-weight: 700; }
+
+.risk-scale { position: relative; height: 10px; }
+.risk-scale-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(to right, #3ccf7a 0%, #f2c94c 25%, #ff8a2b 50%, #ff4d4d 75%, #c03aff 100%);
+}
+.risk-scale-marker {
+  position: absolute;
+  top: -4px;
+  width: 4px;
+  height: 18px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--text);
+  box-shadow: 0 0 0 2px var(--bg);
+  transition: left .4s;
+}
+.risk-scale-ticks { position: relative; height: 16px; margin-top: 4px; color: var(--muted); font-size: 10px; }
+.risk-scale-ticks span { position: absolute; transform: translateX(-50%); }
+.risk-scale-ticks span:first-child { transform: none; }
+.risk-scale-ticks span:last-child { transform: translateX(-100%); }
+
+.risk-factors { display: grid; gap: 6px; }
+.risk-factor { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 13px; }
+.risk-factor-value { font-weight: 600; }
+.risk-factor-bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--panel); overflow: hidden; }
+.risk-factor-bar span { display: block; height: 100%; border-radius: 2px; }
+
+.risk-chart { width: 100%; height: auto; display: block; }
+.risk-chart-grid { stroke: var(--border); stroke-dasharray: 3 3; }
+.risk-chart text { text-anchor: middle; fill: var(--muted); font-size: 10px; }
+.risk-chart .risk-chart-value { fill: var(--text); font-weight: 700; font-size: 11px; }
+.risk-chart .risk-chart-day { font-size: 10px; }
+.risk-chart .risk-chart-date { font-size: 9px; }
+
 /* ---------- mobile ---------- */
 @media (max-width: 800px) {
   .subtitle { display: none; }

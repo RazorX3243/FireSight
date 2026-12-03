@@ -67,6 +67,8 @@ frontend/  HTML + CSS + JS, карта на Leaflet
   js/status.js      індикатор стану сервера
   js/fires-panel.js завантаження пожеж і панель «Активні пожежі»
   js/weather.js     клік по карті або пожежі → точка і погода
+  js/risk-data.js   дані ризику: /api/risk або демо-заглушка
+  js/risk.js        панель «Ризик пожежі» (шкала, фактори, графік)
   js/search.js      пошук місць
 ```
 
