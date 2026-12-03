@@ -290,6 +290,56 @@ html, body {
 .risk-chart .risk-chart-value { fill: var(--text); font-weight: 700; font-size: 11px; }
 .risk-chart .risk-chart-day { font-size: 10px; }
 .risk-chart .risk-chart-date { font-size: 9px; }
+.risk-chart-col { cursor: pointer; }
+.risk-chart-highlight { fill: transparent; pointer-events: all; transition: fill .2s; }
+.risk-chart-col:hover .risk-chart-highlight { fill: rgba(255, 255, 255, .04); }
+.risk-chart-col.is-selected .risk-chart-highlight { fill: rgba(255, 255, 255, .09); stroke: var(--border); }
+.risk-chart-col.is-selected .risk-chart-day { fill: var(--text); font-weight: 700; }
+
+/* ---------- forecast slider ---------- */
+.forecast-control {
+  width: 300px;
+  padding: 10px 12px 6px;
+  border-radius: 10px;
+  background: rgba(27, 30, 38, .92);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .35);
+}
+.forecast-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.forecast-play {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+.forecast-play:hover { filter: brightness(1.1); }
+.forecast-label { font-weight: 700; font-size: 13px; }
+.forecast-hint { color: var(--muted); font-size: 11px; }
+.forecast-range { width: 100%; margin: 4px 0 0; accent-color: var(--accent); cursor: pointer; }
+.forecast-ticks { display: flex; justify-content: space-between; margin: 0 -4px; }
+.forecast-tick {
+  width: 34px;
+  padding: 2px 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.forecast-tick span, .forecast-tick small { display: block; }
+.forecast-tick small { font-size: 9px; }
+.forecast-tick:hover { color: var(--text); }
+.forecast-tick.is-selected { color: var(--text); font-weight: 700; background: rgba(255, 255, 255, .08); }
 
 /* ---------- map layers toggle ---------- */
 .layer-toggle { display: flex; background: var(--panel); overflow: hidden; }
@@ -338,6 +388,13 @@ html, body {
   .layout { flex-direction: column; }
   #map { flex: none; height: 60%; }
   .sidebar { width: 100%; flex: 1; border-left: 0; border-top: 1px solid var(--border); }
-  .risk-legend { width: 180px; padding: 8px 10px; }
+  .risk-legend { padding: 8px 10px; }
   .risk-legend-levels, .risk-legend-hover { display: none; }
+  .risk-legend { width: 150px; }
+  .forecast-control { width: 180px; padding: 8px 8px 4px; }
+  .forecast-head { gap: 8px; }
+  .forecast-play { width: 28px; height: 28px; font-size: 12px; }
+  .forecast-label { font-size: 12px; }
+  .forecast-hint { display: none; }
+  .forecast-tick { width: 24px; }
 }

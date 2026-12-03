@@ -60,6 +60,7 @@ function normalizeRiskGrid(data, day) {
 // ---------- демо-заглушка ----------
 
 // Плавне «клімат-подібне» поле: тепліше й сухіше в субтропіках, влітку відповідної півкулі, плюс регіональні хвилі.
+// Хвилі повільно «пливуть» із заходу на схід день за днем, як погодні фронти, — щоб повзунок прогнозу було видно.
 function stubRiskScore(lat, lon, date) {
   const dayOfYear = (date - new Date(date.getFullYear(), 0, 0)) / 86400000;
   const northSummer = Math.cos((2 * Math.PI * (dayOfYear - 172)) / 365); // +1 у червні, −1 у грудні
@@ -68,13 +69,13 @@ function stubRiskScore(lat, lon, date) {
 
   const warmth = 30 - 0.45 * absLat + 10 * summer * Math.min(absLat, 50) / 50;     // умовна температура, °C
   const dryBelt = Math.exp(-((absLat - 25) ** 2) / (2 * 10 ** 2));                // пояс пустель і саван
-  const t = dayOfYear / 7;
+  const t = dayOfYear * 0.5;                                                       // зсув хвиль за добу
   const waves =
-    Math.sin(lat * 0.21 + lon * 0.13 + t) * 0.5 +
-    Math.sin(lat * 0.47 - lon * 0.31 - t * 0.7) * 0.3 +
-    Math.sin(lon * 0.9 + lat * 0.6) * 0.2;                                         // −1…1
+    Math.sin(lat * 0.21 + lon * 0.13 - t) * 0.5 +
+    Math.sin(lat * 0.47 - lon * 0.31 + t * 1.4) * 0.3 +
+    Math.sin(lon * 0.9 + lat * 0.6 - t * 0.6) * 0.2;                               // −1…1
 
-  const score = 20 + 1.2 * (warmth - 10) + 30 * dryBelt + 15 * waves;
+  const score = 20 + 1.2 * (warmth - 10) + 30 * dryBelt + 18 * waves;
   return Math.round(Math.min(100, Math.max(0, score)));
 }
 
@@ -100,9 +101,12 @@ function buildStubRiskGrid(area, day) {
 
 // ---------- головна функція ----------
 
-// Повертає сітку ризику для області карти (L.LatLngBounds). day — 0 (сьогодні) … 6.
-async function fetchRiskGrid(bounds, day = 0) {
-  const area = riskGridArea(bounds);
+// Кеш уже отриманих сіток (бекенд теж кешує, а так немає навіть запиту): повзунок і «програти тиждень» ганяють ті самі 7 днів туди-сюди,
+// тож повторно за тією самою областю й днем на сервер не ходимо. Ключ — рядок запиту.
+const RISK_GRID_CACHE_SIZE = 40;
+const riskGridCache = new Map();
+
+async function loadRiskGrid(area, day) {
   const query = `south=${area.south}&west=${area.west}&north=${area.north}&east=${area.east}&day=${day}`;
   try {
     return normalizeRiskGrid(await getJson(`/api/risk/grid?${query}`), day);
@@ -110,6 +114,23 @@ async function fetchRiskGrid(bounds, day = 0) {
     if (!RISK_GRID_USE_STUB_FALLBACK) throw err;
     return buildStubRiskGrid(area, day);
   }
+}
+
+// Повертає сітку ризику для області карти (L.LatLngBounds). day — 0 (сьогодні) … 6.
+function fetchRiskGrid(bounds, day = 0) {
+  const area = riskGridArea(bounds);
+  const key = `${area.south},${area.west},${area.north},${area.east},${area.step},${day},${isoDate(new Date())}`;
+  if (riskGridCache.has(key)) {
+    const cached = riskGridCache.get(key);
+    riskGridCache.delete(key); // переносимо в кінець — «нещодавно використаний»
+    riskGridCache.set(key, cached);
+    return cached;
+  }
+  const promise = loadRiskGrid(area, day);
+  promise.catch(() => riskGridCache.delete(key)); // помилки не кешуємо
+  riskGridCache.set(key, promise);
+  if (riskGridCache.size > RISK_GRID_CACHE_SIZE) riskGridCache.delete(riskGridCache.keys().next().value);
+  return promise;
 }
 
 // Ризик у довільній точці всередині сітки: білінійна інтерполяція між чотирма сусідніми вузлами.
