@@ -36,14 +36,41 @@
         <p class="muted">Індекс ризику з'явиться тут (день 4–5).</p>
       </section>
 
-      <section class="panel">
+      <section class="panel" id="fires-panel">
         <h2>Активні пожежі</h2>
-        <p class="muted">Дані NASA FIRMS з'являться тут (день 2).</p>
+
+        <div class="segmented" id="fires-period" role="group" aria-label="Період">
+          <button type="button" data-days="1" class="active">24 год</button>
+          <button type="button" data-days="2">2 дні</button>
+          <button type="button" data-days="3">3 дні</button>
+          <button type="button" data-days="4">4 дні</button>
+        </div>
+
+        <div class="stats">
+          <div class="stat">
+            <div class="label">У світі</div>
+            <div class="value" id="fires-total">—</div>
+          </div>
+          <div class="stat">
+            <div class="label">На екрані</div>
+            <div class="value" id="fires-view">—</div>
+          </div>
+        </div>
+
+        <div id="fires-classes" class="class-bars"></div>
+
+        <button type="button" id="fires-strongest" class="strongest-btn" hidden></button>
+
+        <label class="check"><input type="checkbox" id="fires-visible" checked> Показувати пожежі на карті</label>
+        <label class="check"><input type="checkbox" id="fires-low"> Враховувати низьку достовірність</label>
+
+        <div class="muted small" id="fires-meta">Завантаження…</div>
       </section>
     </aside>
   </main>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="fires.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
