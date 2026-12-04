@@ -1,40 +1,59 @@
-// Сітка ризику пожежі для видимої області карти: з бекенду /api/risk/grid, а поки його немає — демо-заглушка.
+// Сітка ризику пожежі для видимої області карти: з бекенду /api/risk/grid (Богдан), а якщо він недоступний — демо-заглушка.
 //
-// Очікуваний формат (треба узгодити з бекендом):
-// GET /api/risk/grid?south=40&west=20&north=56&east=42&step=1&day=0
-//   south/west/north/east — межі області в градусах (фронтенд вирівнює їх на кратне step);
-//   step — відстань між вузлами сітки в градусах (0.1 … 5, фронтенд обирає за зумом);
-//   day  — 0 = сьогодні, 1…6 = прогноз (знадобиться для повзунка прогнозу).
-// Відповідь:
+// Формат описано в docs/API.md:
+// GET /api/risk/grid?south=-5&west=5&north=20&east=40&day=0   (day 0 = сьогодні … 6)
 // {
-//   "south": 40, "west": 20, "north": 56, "east": 42, "step": 1,
-//   "date": "2026-12-03",
-//   "scores": [                 // рядки з півдня на північ, у рядку — з заходу на схід;
-//     [12, 15, null, ...],      // scores[r][c] — ризик 0–100 у точці (south + r*step, west + c*step);
-//     ...                       // null — немає даних (вода, сніг тощо), там шар прозорий
-//   ]
-// }
+//   "day": 0, "date": "2026-12-04", "step": 3, "rows": 9, "cols": 13,
+//   "south": -6, "west": 3, "north": 21, "east": 42,     // межі ширші за запитані: вирівняні на глобальну сітку
+//   "values": [[95, 100, 83, null, ...], ...]            // values[r][c] — індекс 0–100 у ЦЕНТРІ клітинки,
+// }                                                      // рядок 0 — північ, null — море
+// Бекенд сам обирає крок (не більше 120 клітинок), тож сітка груба, а плавність дає інтерполяція нижче.
+//
+// Усередині фронтенду сітка зберігається у «вузловому» вигляді, з яким працює riskGridSample:
+// { south, west, step, scores[r][c] } — scores[r][c] = значення у точці (south + r·step, west + c·step),
+// рядки з півдня на північ. Для відповіді бекенду вузли — це центри клітинок (normalizeRiskGrid).
 
-// Поки бекенд не віддає /api/risk/grid, малюємо демо-сітку. Поставте false, щоб бачити помилки бекенду.
+// Поставте false, щоб бачити помилки бекенду замість демо-сітки.
 const RISK_GRID_USE_STUB_FALLBACK = true;
 
-const RISK_GRID_STEPS = [0.1, 0.25, 0.5, 1, 2, 5];
-const RISK_GRID_TARGET_NODES = 48; // приблизно стільки вузлів уздовж довшої сторони області
+// Ті самі кроки і ліміт клітинок, що в бекенді (backend/main.py: GRID_STEPS, GRID_MAX_CELLS).
+// Фронтенд заздалегідь вирівнює межі так само, тому однакові області дають однаковий запит і влучають у кеш.
+const RISK_GRID_STEPS = [0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 15, 20, 30];
+const RISK_GRID_MAX_CELLS = 120;
 
 function round6(x) { return Math.round(x * 1e6) / 1e6; }
 
-// Обирає крок сітки і вирівнює межі, щоб сусідні запити давали ті самі вузли (і кешувались на бекенді).
 function riskGridArea(bounds) {
   const south = Math.max(-85, bounds.getSouth()), north = Math.min(85, bounds.getNorth());
   const west = Math.max(-180, bounds.getWest()), east = Math.min(180, bounds.getEast());
-  const needed = Math.max(north - south, east - west) / RISK_GRID_TARGET_NODES;
-  const step = RISK_GRID_STEPS.find((s) => s >= needed) || RISK_GRID_STEPS[RISK_GRID_STEPS.length - 1];
+  const cells = (step) =>
+    (Math.ceil(north / step) - Math.floor(south / step)) * (Math.ceil(east / step) - Math.floor(west / step));
+  const step = RISK_GRID_STEPS.find((s) => cells(s) <= RISK_GRID_MAX_CELLS) || RISK_GRID_STEPS[RISK_GRID_STEPS.length - 1];
   return {
-    south: round6(Math.max(-85, Math.floor(south / step) * step)),
-    north: round6(Math.min(85, Math.ceil(north / step) * step)),
+    south: round6(Math.max(-90, Math.floor(south / step) * step)),
+    north: round6(Math.min(90, Math.ceil(north / step) * step)),
     west: round6(Math.max(-180, Math.floor(west / step) * step)),
     east: round6(Math.min(180, Math.ceil(east / step) * step)),
     step,
+  };
+}
+
+// Відповідь бекенду (клітинки, рядок 0 — північ) → вузли в центрах клітинок, рядки з півдня.
+function normalizeRiskGrid(data, day) {
+  if (!Array.isArray(data.values)) throw new Error("Неочікуваний формат /api/risk/grid");
+  const step = data.step;
+  return {
+    south: data.south + step / 2,
+    west: data.west + step / 2,
+    north: data.north - step / 2,
+    east: data.east - step / 2,
+    // Межі області, яку займають клітинки: на неї кладемо картинку шару.
+    bounds: { south: data.south, west: data.west, north: data.north, east: data.east },
+    step,
+    day: data.day ?? day,
+    date: data.date,
+    scores: [...data.values].reverse(),
+    stub: false,
   };
 }
 
@@ -59,7 +78,9 @@ function stubRiskScore(lat, lon, date) {
   return Math.round(Math.min(100, Math.max(0, score)));
 }
 
+// Для демо беремо дрібніший крок, ніж у бекенду: вузли рахуються локально і нічого не коштують.
 function buildStubRiskGrid(area, day) {
+  area = { ...area, step: area.step / 4 };
   const date = new Date();
   date.setDate(date.getDate() + day);
   const rows = Math.round((area.north - area.south) / area.step) + 1;
@@ -74,7 +95,7 @@ function buildStubRiskGrid(area, day) {
     }
     scores.push(row);
   }
-  return { ...area, date: isoDate(date), scores, stub: true };
+  return { ...area, bounds: { south: area.south, west: area.west, north: area.north, east: area.east }, day, date: isoDate(date), scores, stub: true };
 }
 
 // ---------- головна функція ----------
@@ -82,11 +103,9 @@ function buildStubRiskGrid(area, day) {
 // Повертає сітку ризику для області карти (L.LatLngBounds). day — 0 (сьогодні) … 6.
 async function fetchRiskGrid(bounds, day = 0) {
   const area = riskGridArea(bounds);
-  const query = `south=${area.south}&west=${area.west}&north=${area.north}&east=${area.east}&step=${area.step}&day=${day}`;
+  const query = `south=${area.south}&west=${area.west}&north=${area.north}&east=${area.east}&day=${day}`;
   try {
-    const data = await getJson(`/api/risk/grid?${query}`);
-    if (!Array.isArray(data.scores)) throw new Error("Неочікуваний формат /api/risk/grid");
-    return { ...data, stub: false };
+    return normalizeRiskGrid(await getJson(`/api/risk/grid?${query}`), day);
   } catch (err) {
     if (!RISK_GRID_USE_STUB_FALLBACK) throw err;
     return buildStubRiskGrid(area, day);
@@ -97,10 +116,12 @@ async function fetchRiskGrid(bounds, day = 0) {
 // Повертає { score, coverage }, де coverage 0…1 — яка частка сусідів має дані (для плавного краю біля води),
 // або null, якщо точка поза сіткою чи навколо самі null.
 function riskGridSample(grid, lat, lon) {
-  const fr = (lat - grid.south) / grid.step;
-  const fc = (lon - grid.west) / grid.step;
   const rows = grid.scores.length, cols = rows ? grid.scores[0].length : 0;
-  if (fr < 0 || fc < 0 || fr > rows - 1 || fc > cols - 1) return null;
+  // Від крайніх вузлів до краю області — пів клітинки: там тягнемо крайнє значення.
+  const fr = Math.min(Math.max((lat - grid.south) / grid.step, 0), rows - 1);
+  const fc = Math.min(Math.max((lon - grid.west) / grid.step, 0), cols - 1);
+  const b = grid.bounds;
+  if (!rows || lat < b.south || lat > b.north || lon < b.west || lon > b.east) return null;
 
   const r0 = Math.max(0, Math.min(Math.floor(fr), rows - 2));
   const c0 = Math.max(0, Math.min(Math.floor(fc), cols - 2));

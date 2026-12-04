@@ -69,7 +69,7 @@ const RiskLegendControl = L.Control.extend({
   options: { position: "bottomright" },
   onAdd() {
     const box = L.DomUtil.create("div", "risk-legend");
-    const ticks = [0, 25, 50, 75, 100].map((v) => `<span style="left:${v}%">${v}</span>`).join("");
+    const ticks = [0, 20, 40, 60, 80, 100].map((v) => `<span style="left:${v}%">${v}</span>`).join("");
     const levels = RISK_LEVELS.map((l, i) => {
       const max = i + 1 < RISK_LEVELS.length ? RISK_LEVELS[i + 1].min - 1 : 100;
       return `<li><span class="risk-legend-dot" style="background:${l.color}"></span>${l.label}<span class="risk-legend-range">${l.min}–${max}</span></li>`;
@@ -95,7 +95,7 @@ const RiskLegendControl = L.Control.extend({
       const shortDate = (grid.date || "").split("-").reverse().slice(0, 2).join("."); // 2026-12-04 → 04.12
       this.sourceEl.textContent = grid.stub ? "· демо" : `· ${shortDate}`;
       this.sourceEl.title = grid.stub
-        ? "Демо-дані: бекенд /api/risk/grid ще не готовий"
+        ? "Демо-дані: сервер не відповів на /api/risk/grid"
         : `Дані на ${grid.date || "?"}, крок сітки ${grid.step}°`;
     }
   },
@@ -172,7 +172,8 @@ const RiskLayer = L.Layer.extend({
     if (id !== this.requestId || !this._map) return; // за цей час карту вже зсунули або шар вимкнули
 
     // Картинку кладемо рівно на область сітки, обрізану до меж світу.
-    const area = L.latLngBounds([[grid.south, grid.west], [grid.north, grid.east]]);
+    const b = grid.bounds;
+    const area = L.latLngBounds([[b.south, b.west], [b.north, b.east]]);
     const url = drawRiskImage(grid, area, map.getZoom());
     const next = L.imageOverlay(url, area, { pane: "riskPane", interactive: false, className: "risk-overlay" });
     const previous = this.overlay;
@@ -190,4 +191,5 @@ const RiskLayer = L.Layer.extend({
 });
 
 const riskLayer = new RiskLayer();
-registerMapLayer("risk", riskLayer, { visible: true });
+// Типово показуємо пожежі, а ризик вмикається кнопкою «Ризик» (так карта не перевантажена).
+registerMapLayer("risk", riskLayer, { visible: false });

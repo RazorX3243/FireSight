@@ -1,8 +1,8 @@
 // Перемикач шарів над картою: «Пожежі» і «Ризик».
 //
-// Кожен модуль шару реєструє себе одним викликом, наприклад у fires.js:
-//   registerMapLayer("fires", firesLayer, { visible: true });
-// де firesLayer — будь-який шар Leaflet (L.layerGroup, L.geoJSON, canvas-шар тощо).
+// Кожен модуль шару реєструє себе одним викликом, наприклад:
+//   registerMapLayer("risk", riskLayer, { visible: false });
+// де riskLayer — будь-який шар Leaflet (L.layerGroup, L.geoJSON, canvas-шар тощо).
 // Поки шар не зареєстровано, його кнопка неактивна з підказкою «ще не підключено».
 
 const MAP_LAYER_SLOTS = [
@@ -57,3 +57,6 @@ function toggleMapLayer(key) {
 }
 
 new LayerToggleControl().addTo(map);
+
+// Шар пожеж Богдана (fires.js / fires-panel.js) уже на карті; кнопка, галочка в панелі і меню шарів синхронні.
+registerMapLayer("fires", fireLayer);
