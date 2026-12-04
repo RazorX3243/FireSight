@@ -1,25 +1,23 @@
 // Дані симуляції поширення пожежі: беремо з бекенду /api/simulate, а поки його немає — з локальної заглушки.
 //
-// Запропонований формат (треба узгодити з бекендом):
-//   GET /api/simulate?lat=48.4500&lon=34.9800&hours=24
-// Відповідь:
+// Формат бекенду — з docs/API.md (розділ «Заплановане», Богдан ще пише):
+//   POST /api/simulate   { "lat": 9.0, "lon": 20.0, "hours": 6 }
 // {
-//   "lat": 48.45, "lon": 34.98,       // точка займання
-//   "hours": 24,                      // скільки годин моделювали
-//   "cell_size_m": 250,               // розмір клітинки сітки, метрів
-//   "weather": {                      // погода, з якою рахували (необов'язково, для підпису в панелі)
-//     "wind_speed": 18,               // км/год
-//     "wind_direction": 225,          // звідки дме, градуси (як в /api/weather)
-//     "humidity": 30,                 // %
-//     "temperature": 27.5             // °C
-//   },
-//   "cells": [                        // клітинки, які загорілися
-//     [48.4500, 34.9800, 0],          // [широта центру, довгота центру, година займання]
-//     [48.4522, 34.9834, 0.7]
-//   ]
+//   "cell_m": 250, "rows": 80, "cols": 80,
+//   "south": 8.9, "west": 19.9, "north": 9.1, "east": 20.1,
+//   "wind": [{ "hour": 0, "speed": 18, "direction": 45 }],
+//   "frames": [
+//     { "hour": 0, "burning": [[40, 40]], "burned": [] },
+//     { "hour": 1, "burning": [[39, 41], [40, 41]], "burned": [[40, 40]] }
+//   ],
+//   "area_ha": [0.06, 0.4]
 // }
+// burning / burned — пари [row, col], рядок 0 — північ.
+//
+// Фронтенд перетворює це (normalizeSimulation) у простіший вид, з яким працює simulation.js:
+// { lat, lon, hours, cell_size_m, weather: { wind_speed, wind_direction, humidity?, temperature? },
+//   cells: [[широта центру, довгота центру, година займання], ...] }
 // Клітинка вважається «горить», поки від її займання минуло менше SIM_BURN_HOURS, потім — «згоріла».
-// Фронтенд сам рахує площу, напрямок і таймлайн з цього списку, тож бекенду більше нічого не треба.
 
 // Коли бекенд віддаватиме справжній /api/simulate, заглушка вмикатиметься лише якщо запит не вдався.
 // Поставте false, щоб помилки бекенду було видно замість демо-даних.
@@ -97,12 +95,39 @@ async function buildStubSimulation(lat, lon, hours) {
   };
 }
 
+// Відповідь бекенду (кадри по годинах на сітці) → список клітинок з годиною займання.
+function normalizeSimulation(data, lat, lon, hours) {
+  if (!Array.isArray(data.frames) || !data.rows || !data.cols) throw new Error("Неочікуваний формат /api/simulate");
+  const cellLat = (data.north - data.south) / data.rows;
+  const cellLon = (data.east - data.west) / data.cols;
+  const ignition = new Map(); // "row,col" → перша година, коли клітинка горить
+  const frames = [...data.frames].sort((a, b) => a.hour - b.hour);
+  for (const frame of frames) {
+    for (const [r, c] of [...(frame.burning || []), ...(frame.burned || [])]) {
+      const key = `${r},${c}`;
+      if (!ignition.has(key)) ignition.set(key, frame.hour);
+    }
+  }
+  const cells = [...ignition].map(([key, hour]) => {
+    const [r, c] = key.split(",").map(Number);
+    return [data.north - (r + 0.5) * cellLat, data.west + (c + 0.5) * cellLon, hour];
+  });
+  const wind = (data.wind || [])[0] || {};
+  return {
+    lat, lon,
+    hours: frames.length ? frames[frames.length - 1].hour : hours,
+    cell_size_m: data.cell_m,
+    weather: { wind_speed: wind.speed, wind_direction: wind.direction },
+    cells,
+    stub: false,
+  };
+}
+
 // Головна функція: повертає симуляцію для точки (справжню або демо).
 async function fetchSimulation(lat, lon, hours) {
   try {
-    const data = await getJson(`/api/simulate?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&hours=${hours}`);
-    if (!Array.isArray(data.cells)) throw new Error("Відповідь /api/simulate без поля cells");
-    return { ...data, hours: data.hours ?? hours, stub: false };
+    const data = await postJson("/api/simulate", { lat: +lat.toFixed(4), lon: +lon.toFixed(4), hours });
+    return normalizeSimulation(data, lat, lon, hours);
   } catch (err) {
     if (!SIM_USE_STUB_FALLBACK) throw err;
     return buildStubSimulation(lat, lon, hours);

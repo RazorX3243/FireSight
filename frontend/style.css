@@ -388,6 +388,7 @@ html, body {
 .sim-popup-wrap .leaflet-popup-content { margin: 10px 12px; }
 .sim-popup-wrap a.leaflet-popup-close-button { color: var(--muted); }
 .sim-popup { text-align: center; }
+.sim-popup-inline { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
 .sim-popup-btn {
   padding: 8px 12px;
   border: 0;

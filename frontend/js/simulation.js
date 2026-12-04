@@ -29,21 +29,33 @@ let simMarker = null;
 
 // ---------- вікно точки на карті ----------
 
-map.on("click", (event) => {
-  const { lat, lng } = event.latlng.wrap();
+// Точку обирає weather.js. Клік по пожежі: кнопку додаємо у вікно пожежі (його відкриває fires.js),
+// клік по порожньому місцю: відкриваємо маленьке вікно лише з кнопкою.
+onPointSelected(({ lat, lon, fire, popup }) => {
   const box = document.createElement("div");
   box.className = "sim-popup";
   box.innerHTML = `
-    <button type="button" class="sim-popup-btn">🔥 Що, якщо загориться тут?</button>
-    <div class="sim-popup-hint">${isLand(lat, lng)
+    <button type="button" class="sim-popup-btn">🔥 ${fire ? "Як пошириться ця пожежа?" : "Що, якщо загориться тут?"}</button>
+    <div class="sim-popup-hint">${isLand(lat, lon)
       ? "Покаже, як вогонь пошириться за вітром"
       : "Схоже, тут вода — результат буде умовним"}</div>`;
   box.querySelector("button").addEventListener("click", () => {
     map.closePopup();
-    runSimulation(lat, lng);
+    runSimulation(lat, lon);
   });
+
+  if (popup) {
+    const wrapper = document.createElement("div");
+    const content = popup.getContent();
+    if (typeof content === "string") wrapper.innerHTML = content;
+    else wrapper.appendChild(content);
+    box.classList.add("sim-popup-inline");
+    wrapper.appendChild(box);
+    popup.setContent(wrapper);
+    return;
+  }
   L.popup({ className: "sim-popup-wrap", offset: [0, -6], autoPanPadding: [40, 40] })
-    .setLatLng([lat, lng])
+    .setLatLng([lat, lon])
     .setContent(box)
     .openOn(map);
 });
@@ -231,7 +243,7 @@ function renderSimPanel() {
     <div class="sim-hours" role="group" aria-label="Скільки годин моделювати">${hoursButtons}</div>
     <div class="sim-weather">
       ${windTo == null ? "" : `<span class="wind-arrow" style="transform: rotate(${windTo}deg)">↑</span>`}
-      Вітер ${fmt(w.wind_speed, " км/год")}${windTo == null ? "" : `, дме на ${compass(windTo)}`} · вологість ${fmt(w.humidity, "%")}
+      Вітер ${fmt(w.wind_speed, " км/год")}${windTo == null ? "" : `, дме на ${compass(windTo)}`}${w.humidity == null ? "" : ` · вологість ${fmt(w.humidity, "%")}`}
     </div>
     <div class="grid sim-stats">
       <div class="cell"><div class="label">Площа згарища</div><div class="value sim-area"></div></div>
