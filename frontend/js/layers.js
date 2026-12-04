@@ -1,4 +1,4 @@
-// Перемикач шарів над картою: «Пожежі» і «Ризик».
+// Перемикач шарів над картою: «Пожежі», «Ризик» і «Історія».
 //
 // Кожен модуль шару реєструє себе одним викликом, наприклад у fires.js:
 //   registerMapLayer("fires", firesLayer, { visible: true });
@@ -8,6 +8,7 @@
 const MAP_LAYER_SLOTS = [
   { key: "fires", label: "Пожежі", icon: "🔥", pendingTitle: "Шар пожеж NASA FIRMS ще не підключено" },
   { key: "risk",  label: "Ризик",  icon: "🌡️", pendingTitle: "Шар ризику ще не підключено" },
+  { key: "history", label: "Історія", icon: "🕰️", pendingTitle: "Шар історичних пожеж ще не підключено" },
 ];
 
 const mapLayers = {}; // key -> шар Leaflet
