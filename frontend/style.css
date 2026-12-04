@@ -278,6 +278,83 @@ html, body {
 .risk-legend-hover { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); color: var(--muted); min-height: 16px; }
 .risk-legend-hover b { font-size: 13px; }
 
+/* ---------- fire spread simulation ---------- */
+.sim-popup-wrap .leaflet-popup-content-wrapper,
+.sim-popup-wrap .leaflet-popup-tip { background: var(--panel); color: var(--text); border: 1px solid var(--border); }
+.sim-popup-wrap .leaflet-popup-content { margin: 10px 12px; }
+.sim-popup-wrap a.leaflet-popup-close-button { color: var(--muted); }
+.sim-popup { text-align: center; }
+.sim-popup-btn {
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font: 600 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sim-popup-btn:hover { background: var(--accent-dark); }
+.sim-popup-hint { margin-top: 6px; color: var(--muted); font-size: 11px; }
+
+.sim-ignition { font-size: 20px; line-height: 24px; text-align: center; filter: drop-shadow(0 0 4px rgba(0, 0, 0, .8)); }
+
+.sim-hours { display: flex; gap: 4px; margin-bottom: 10px; }
+.sim-hours-btn {
+  flex: 1;
+  padding: 6px 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--muted);
+  font: 600 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  cursor: pointer;
+}
+.sim-hours-btn:hover { color: var(--text); }
+.sim-hours-btn.is-selected { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+.sim-weather { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+.sim-stats .value { font-size: 15px; }
+
+.sim-timeline { display: flex; align-items: center; gap: 10px; }
+.sim-play {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+.sim-play:hover { filter: brightness(1.1); }
+.sim-timeline-main { flex: 1; min-width: 0; }
+.sim-hour-label { font-size: 13px; }
+.sim-hour-label .muted { font-size: 12px; }
+.sim-range { width: 100%; margin: 4px 0 0; accent-color: var(--accent); cursor: pointer; }
+
+.sim-chart { width: 100%; height: auto; display: block; margin-top: 6px; cursor: pointer; }
+.sim-chart text { fill: var(--muted); font-size: 10px; }
+.sim-chart-area { fill: rgba(255, 106, 43, .18); }
+.sim-chart-line { fill: none; stroke: var(--accent); stroke-width: 2; }
+.sim-chart-cursor { stroke: var(--text); stroke-width: 1.5; }
+
+.sim-legend { display: flex; gap: 12px; margin: 8px 0 10px; color: var(--muted); font-size: 12px; }
+.sim-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+
+.sim-clear {
+  width: 100%;
+  padding: 7px 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: 600 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  cursor: pointer;
+}
+.sim-clear:hover { color: var(--text); border-color: var(--muted); }
+
 /* ---------- mobile ---------- */
 @media (max-width: 800px) {
   .subtitle { display: none; }
