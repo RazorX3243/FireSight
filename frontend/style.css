@@ -187,6 +187,13 @@ html, body {
 .check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 6px; cursor: pointer; }
 .check input { accent-color: var(--accent); }
 
+/* ---------- fires layer: smooth heatmap <-> points ---------- */
+/* Прозорість змінюється плавно: теплова карта тане, точки проявляються. */
+.fires-canvas { transition: opacity .3s linear; }
+.leaflet-zoom-anim .fires-canvas.leaflet-zoom-animated {
+  transition: transform .25s cubic-bezier(0, 0, .25, 1), opacity .3s linear;
+}
+
 /* ---------- fires legend ---------- */
 .fire-legend {
   background: rgba(27, 30, 38, .92);

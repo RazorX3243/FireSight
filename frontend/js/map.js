@@ -10,7 +10,13 @@ const map = L.map("map", {
   minZoom: 2,
   maxZoom: 18,
   zoomControl: true,
+  zoomSnap: 0,               // дробовий зум: плавні переходи замість стрибків цілими рівнями
+  zoomDelta: 0.5,            // кнопки +/−, подвійний клік і клавіатура — пів рівня за раз
+  scrollWheelZoom: false,    // коліщатко обробляє SmoothWheelZoom (js/smooth-zoom.js)
 }).setView([20, 0], 2);
+
+map.addHandler("smoothWheelZoom", SmoothWheelZoom);
+map.smoothWheelZoom.enable();
 
 const baseLayers = {
   "Темна": L.layerGroup([
