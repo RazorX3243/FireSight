@@ -70,7 +70,14 @@
   </main>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Порядок важливий: спершу спільні функції і карта, потім модулі, що ними користуються. -->
+  <script src="js/utils.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/status.js"></script>
   <script src="fires.js"></script>
-  <script src="app.js"></script>
+  <script src="js/fires-panel.js"></script>
+  <script src="js/weather.js"></script>
+  <script src="js/search.js"></script>
 </body>
 </html>
