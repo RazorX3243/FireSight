@@ -253,6 +253,7 @@ html, body {
 }
 
 .risk-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.risk-fwi { margin-top: 6px; }
 .risk-score { font-size: 44px; font-weight: 800; line-height: 1; min-width: 64px; }
 .risk-level { font-size: 18px; font-weight: 700; }
 

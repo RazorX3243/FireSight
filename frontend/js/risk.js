@@ -1,4 +1,4 @@
-// Панель «Ризик пожежі»: після кліку по карті показує індекс 0–100, рівень, фактори і прогноз на 7 днів.
+// Панель «Ризик пожежі»: після кліку по карті або по пожежі показує індекс 0–100, рівень, фактори і прогноз на 7 днів.
 
 const riskPanel = document.getElementById("risk-panel");
 let riskRequestId = 0; // щоб відповідь на старий клік не перезаписала новішу
@@ -23,7 +23,7 @@ function riskFactorsHtml(factors = {}) {
     return `
       <div class="risk-factor" title="Наскільки цей фактор підвищує ризик: ${Math.round(impact * 100)}%">
         <span class="risk-factor-label">${f.label}</span>
-        <span class="risk-factor-value">${fmt(value, f.unit, f.digits)}</span>
+        <span class="risk-factor-value">${f.key === "days_without_rain" && factors.days_without_rain_capped ? `${value}+` : fmt(value, f.unit, f.digits)}</span>
         <span class="risk-factor-bar"><span style="width:${impact * 100}%; background:${color}"></span></span>
       </div>`;
   }).join("");
@@ -37,8 +37,8 @@ function riskChartSvg(forecast = []) {
   const slot = width / forecast.length;
   const barWidth = slot * 0.6;
 
-  // Горизонтальні лінії на межах рівнів (25, 50, 75).
-  const grid = [25, 50, 75].map((v) => {
+  // Горизонтальні лінії на межах рівнів (20, 40, 60, 80).
+  const grid = RISK_LEVELS.slice(1).map((l) => l.min).map((v) => {
     const y = top + plotHeight * (1 - v / 100);
     return `<line x1="0" x2="${width}" y1="${y}" y2="${y}" class="risk-chart-grid"/>`;
   }).join("");
@@ -65,25 +65,33 @@ function riskChartSvg(forecast = []) {
 }
 
 function renderRisk(risk) {
+  if (risk.sea) {
+    riskPanel.innerHTML = `<h2>Ризик пожежі</h2><p class="muted">🌊 Тут море, ризику пожежі немає.</p>`;
+    return;
+  }
   const level = riskLevelByKey(risk.level, risk.score);
+  const fwiNote = risk.fwi
+    ? `<div class="muted small risk-fwi" title="Канадська система FWI: FFMC ${risk.fwi.ffmc} · DMC ${risk.fwi.dmc} · DC ${risk.fwi.dc} · ISI ${risk.fwi.isi} · BUI ${risk.fwi.bui}">Канадський індекс FWI: ${risk.fwi.fwi}. Враховує лише погоду, не рослинність.</div>`
+    : "";
   riskPanel.innerHTML = `
-    <h2>Ризик пожежі ${risk.stub ? `<span class="badge" title="Бекенд ще не віддає /api/risk. Температура, вологість і вітер справжні, решта вигадана.">демо-дані</span>` : ""}</h2>
+    <h2>Ризик пожежі ${risk.stub ? `<span class="badge" title="Сервер не відповів на /api/risk. Температура, вологість і вітер справжні, решта вигадана.">демо-дані</span>` : ""}</h2>
     <div class="risk-head">
       <div class="risk-score" style="color:${level.color}">${risk.score}</div>
       <div>
-        <div class="risk-level" style="color:${level.color}">${level.label}</div>
+        <div class="risk-level" style="color:${level.color}">${escapeHtml(risk.label || level.label)}</div>
         <div class="muted">індекс ризику зі 100</div>
       </div>
     </div>
     ${riskScaleHtml(risk.score)}
+    ${fwiNote}
     <h3>Фактори</h3>
     <div class="risk-factors">${riskFactorsHtml(risk.factors)}</div>
     <h3>Прогноз на 7 днів</h3>
     ${riskChartSvg(risk.forecast)}`;
 }
 
-map.on("click", async (event) => {
-  const { lat, lng } = event.latlng.wrap();
+// Точку обирає weather.js (клік по карті або по пожежі), тут лише слухаємо.
+onPointSelected(async ({ lat, lon: lng }) => {
   const requestId = ++riskRequestId;
 
   riskPanel.innerHTML = `<h2>Ризик пожежі</h2><p class="muted">Рахуємо ризик…</p>`;

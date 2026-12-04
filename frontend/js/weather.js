@@ -3,6 +3,12 @@
 const pointPanel = document.getElementById("point-panel");
 let pointMarker = null;
 
+// Інші модулі (панель ризику, симуляція) дізнаються про вибрану точку через onPointSelected:
+//   onPointSelected(({ lat, lon, fire, popup }) => { ... });
+// fire — дані пожежі, якщо клікнули по ній (інакше null); popup — її вікно на карті.
+const pointListeners = [];
+function onPointSelected(listener) { pointListeners.push(listener); }
+
 function renderWeather(w) {
   // Meteorological wind direction = where the wind comes FROM; the arrow shows where it blows TO.
   const arrowRotation = (w.wind_direction ?? 0) + 180;
@@ -38,12 +44,14 @@ map.on("click", (event) => {
 
 // Marks a point, shows its weather in the sidebar and, for a fire, a popup with its details.
 async function showPoint(lat, lng, fire = null) {
+  let popup = null;
   if (fire) {
-    L.popup({ offset: [0, -6], className: "dark-popup" })
+    popup = L.popup({ offset: [0, -6], className: "dark-popup" })
       .setLatLng([lat, lng])
       .setContent(firePopupHtml(fire, firesInfo?.source_name ?? "NASA FIRMS"))
       .openOn(map);
   }
+  for (const listener of pointListeners) listener({ lat, lon: lng, fire, popup });
 
   if (pointMarker) pointMarker.setLatLng([lat, lng]);
   else pointMarker = L.circleMarker([lat, lng], {
