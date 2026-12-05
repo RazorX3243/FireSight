@@ -26,6 +26,16 @@ const RISK_LEVELS = [
   { key: "extreme",   min: 80, label: "Надзвичайний", color: "#c03aff" },
 ];
 
+// Плавна шкала кольорів для смуги в панелі, шару на карті і легенди: колір рівня починається з його нижньої межі.
+const RISK_GRADIENT_STOPS = [
+  ...RISK_LEVELS.map((l) => [l.min, l.color]),
+  [100, RISK_LEVELS[RISK_LEVELS.length - 1].color],
+];
+
+function riskGradientCss(direction = "to right") {
+  return `linear-gradient(${direction}, ${RISK_GRADIENT_STOPS.map(([at, color]) => `${color} ${at}%`).join(", ")})`;
+}
+
 function riskLevel(score) {
   let level = RISK_LEVELS[0];
   for (const l of RISK_LEVELS) if (score >= l.min) level = l;
