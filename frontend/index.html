@@ -31,9 +31,9 @@
         <p class="muted">Клікніть будь-де на карті світу, щоб побачити погоду в цій точці.</p>
       </section>
 
-      <section class="panel">
+      <section id="risk-panel" class="panel">
         <h2>Ризик пожежі</h2>
-        <p class="muted">Індекс ризику з'явиться тут (день 4–5).</p>
+        <p class="muted">Клікніть на карті, щоб оцінити ризик пожежі в точці.</p>
       </section>
 
       <section class="panel" id="fires-panel">
@@ -70,7 +70,21 @@
   </main>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Порядок важливий: спершу спільні функції і карта, потім модулі, що ними користуються. -->
+  <script src="js/utils.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/status.js"></script>
   <script src="fires.js"></script>
-  <script src="app.js"></script>
+  <script src="js/fires-panel.js"></script>
+  <script src="js/weather.js"></script>
+  <script src="js/risk-data.js"></script>
+  <script src="js/forecast.js"></script>
+  <script src="js/risk.js"></script>
+  <script src="js/layers.js"></script>
+  <script src="js/land-mask.js"></script>
+  <script src="js/risk-grid.js"></script>
+  <script src="js/risk-layer.js"></script>
+  <script src="js/search.js"></script>
 </body>
 </html>
