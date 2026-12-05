@@ -84,6 +84,20 @@ html, body {
 .search-results li:hover { background: var(--border); }
 .search-results li.empty { color: var(--muted); cursor: default; }
 
+/* посилання в шапці (Карта / Поради) */
+.topnav { display: flex; gap: 4px; margin-left: auto; }
+.search + .topnav { margin-left: 0; }
+.nav-link {
+  padding: 6px 12px;
+  border-radius: 8px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.nav-link:hover { background: var(--border); }
+.nav-link.is-active { color: var(--accent); }
+
 .status { font-size: 18px; color: var(--muted); }
 .status.ok { color: var(--ok); }
 .status.bad { color: var(--bad); }
@@ -520,6 +534,9 @@ html, body {
 /* ---------- mobile ---------- */
 @media (max-width: 800px) {
   .subtitle { display: none; }
+  .search + .topnav .nav-text { display: none; }
+  .topbar { gap: 8px; }
+  .search, .search input { min-width: 0; }
   .layout { flex-direction: column; }
   #map { flex: none; height: 60%; }
   .sidebar { width: 100%; flex: 1; border-left: 0; border-top: 1px solid var(--border); }
