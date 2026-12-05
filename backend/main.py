@@ -3,6 +3,8 @@
 Day 1: health check, weather for any point on Earth (Open-Meteo),
 place search (OpenStreetMap Nominatim), NASA FIRMS key status.
 Day 2: active fires worldwide from NASA FIRMS (/api/fires), cached.
+Days 5-7: fire risk (Canadian FWI System, see risk.py) for a point (/api/risk)
+and for the visible map area (/api/risk/grid), with a 7-day forecast.
 The frontend is served from the same server, so one command runs everything.
 """
 
@@ -10,10 +12,11 @@ import asyncio
 import csv
 import io
 import json
+import math
 import os
 import time
 from collections import defaultdict
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -22,6 +25,8 @@ from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
+
+import risk
 
 BASE_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = BASE_DIR.parent / "frontend"
@@ -53,6 +58,21 @@ FIRMS_MAX_DAYS = FIRMS_API_MAX_DATES - 1
 # Order of values in every fire row sent to the frontend (compact arrays, not objects).
 FIRE_FIELDS = ["lat", "lon", "frp", "confidence", "time", "day"]
 CONFIDENCE_LEVELS = {"l": 0, "n": 1, "h": 2}  # 0 = low, 1 = nominal, 2 = high
+
+# Fire risk (FWI). The moisture codes need a history to "warm up", so we take
+# 30 past days plus the 7-day forecast in one Open-Meteo request.
+RISK_PAST_DAYS = 30
+RISK_FORECAST_DAYS = 7
+RISK_DAILY_VARS = "temperature_2m_max,relative_humidity_2m_min,wind_speed_10m_mean,precipitation_sum"
+RISK_CACHE_SECONDS = 6 * 60 * 60  # daily weather changes slowly
+OPEN_METEO_BATCH = 100            # locations per Open-Meteo request
+
+# Grid for the visible area: cells snap to a global lattice of one of these sizes
+# (degrees), so panning the map reuses cached cells instead of asking Open-Meteo again.
+# Open-Meteo's free tier is ~10 000 calls/day and one cell costs ~2.6 calls
+# (37 days of data), so the number of cells per request is capped.
+GRID_STEPS = [0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 15, 20, 30]
+GRID_MAX_CELLS = 120
 
 HTTP_TIMEOUT = httpx.Timeout(15.0)
 USER_AGENT = "FireSight/0.1 (student wildfire project)"
@@ -298,6 +318,132 @@ async def fires(
     }
     # json.dumps directly: FastAPI's default encoder is slow for ~100k rows.
     return Response(content=json.dumps(payload, separators=(",", ":")), media_type="application/json")
+
+
+# ---------------------------------------------------------------------------
+# Fire risk (Canadian FWI System)
+# ---------------------------------------------------------------------------
+
+def _risk_key(lat: float, lon: float) -> str:
+    return f"risk:{lat:.4f}:{lon:.4f}"
+
+
+async def fetch_risk_points(points: list[tuple[float, float]]) -> list[dict]:
+    """Risk for many points. Cached points are free; the rest go to Open-Meteo in batches.
+
+    Each result is either {"sea": True} or risk.compute_risk(...) plus {"sea": False}.
+    """
+    results: dict[tuple[float, float], dict] = {}
+    missing = []
+    for point in dict.fromkeys(points):  # unique, order kept
+        cached = cache.get(_risk_key(*point))
+        if cached is not None:
+            results[point] = cached
+        else:
+            missing.append(point)
+
+    for start in range(0, len(missing), OPEN_METEO_BATCH):
+        chunk = missing[start:start + OPEN_METEO_BATCH]
+        data = await fetch_json(
+            "https://api.open-meteo.com/v1/forecast",
+            {
+                "latitude": ",".join(f"{lat:.4f}" for lat, _ in chunk),
+                "longitude": ",".join(f"{lon:.4f}" for _, lon in chunk),
+                "daily": RISK_DAILY_VARS,
+                "past_days": RISK_PAST_DAYS,
+                "forecast_days": RISK_FORECAST_DAYS,
+                "timezone": "auto",  # "today" = local date at each point
+                "wind_speed_unit": "kmh",
+            },
+        )
+        if isinstance(data, dict):  # one location -> object, several -> list
+            data = [data]
+        for point, item in zip(chunk, data):
+            # Open-Meteo reports elevation exactly 0 over the open sea: no fuel, no fire risk.
+            if item.get("elevation") == 0:
+                value = {"sea": True}
+            else:
+                value = {"sea": False, **risk.compute_risk(point[0], item["daily"], RISK_PAST_DAYS)}
+            cache.set(_risk_key(*point), value, RISK_CACHE_SECONDS)
+            results[point] = value
+
+    return [results[point] for point in points]
+
+
+@app.get("/api/risk")
+async def risk_point(
+    lat: float = Query(..., ge=-90, le=90),
+    lon: float = Query(..., ge=-180, le=180),
+):
+    """Fire risk at a point today and for the next 6 days, with the weather factors."""
+    point = (round(lat, 2), round(lon, 2))
+    [result] = await fetch_risk_points([point])
+    if result["sea"]:
+        return {"lat": lat, "lon": lon, "sea": True, "now": None, "factors": None, "forecast": []}
+    return {"lat": lat, "lon": lon, **result}
+
+
+def _grid_step(south: float, west: float, north: float, east: float) -> float:
+    """Smallest lattice step that keeps the grid within GRID_MAX_CELLS."""
+    for step in GRID_STEPS:
+        rows = math.ceil(north / step) - math.floor(south / step)
+        cols = math.ceil(east / step) - math.floor(west / step)
+        if rows * cols <= GRID_MAX_CELLS:
+            return step
+    return GRID_STEPS[-1]
+
+
+@app.get("/api/risk/grid")
+async def risk_grid(
+    south: float = Query(..., ge=-90, le=90),
+    west: float = Query(..., ge=-180, le=180),
+    north: float = Query(..., ge=-90, le=90),
+    east: float = Query(..., ge=-180, le=180),
+    day: int = Query(0, ge=0, le=RISK_FORECAST_DAYS - 1, description="0 = today"),
+):
+    """Fire risk on a coarse grid covering the visible map area."""
+    if north <= south or east <= west:
+        raise HTTPException(status_code=400, detail="Потрібно south < north і west < east")
+    south, north = max(south, -85.0), min(north, 85.0)
+
+    step = _grid_step(south, west, north, east)
+    # Snap the edges outwards to the lattice (round() hides float noise like 1.2000000000000002).
+    s = round(max(math.floor(south / step) * step, -90.0), 6)
+    n = round(min(math.ceil(north / step) * step, 90.0), 6)
+    w = round(max(math.floor(west / step) * step, -180.0), 6)
+    e = round(min(math.ceil(east / step) * step, 180.0), 6)
+    rows = round((n - s) / step)
+    cols = round((e - w) / step)
+
+    # Cell centres, row 0 = north (top of the screen).
+    points = [
+        (round(n - (r + 0.5) * step, 4), round(w + (c + 0.5) * step, 4))
+        for r in range(rows)
+        for c in range(cols)
+    ]
+    results = await fetch_risk_points(points)
+
+    values = []
+    for r in range(rows):
+        row = []
+        for c in range(cols):
+            result = results[r * cols + c]
+            forecast = [] if result["sea"] else result["forecast"]
+            row.append(forecast[day]["index"] if day < len(forecast) else None)
+        values.append(row)
+
+    return {
+        "day": day,
+        "date": (datetime.now(timezone.utc).date() + timedelta(days=day)).isoformat(),
+        "step": step,
+        "rows": rows,
+        "cols": cols,
+        "south": s,
+        "west": w,
+        "north": n,
+        "east": e,
+        "values": values,
+    }
 
 
 # Frontend (must be mounted last so /api/* routes win).

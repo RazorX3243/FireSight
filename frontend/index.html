@@ -19,6 +19,9 @@
       <button type="submit">Знайти</button>
       <ul id="search-results" class="search-results" hidden></ul>
     </form>
+    <nav class="topnav">
+      <a class="nav-link" href="advice.html" title="Що робити при пожежі і спеці">🧯<span class="nav-text"> Поради</span></a>
+    </nav>
     <div id="status" class="status" title="Стан сервера">●</div>
   </header>
 
@@ -34,6 +37,11 @@
       <section id="risk-panel" class="panel">
         <h2>Ризик пожежі</h2>
         <p class="muted">Клікніть на карті, щоб оцінити ризик пожежі в точці.</p>
+      </section>
+
+      <section id="sim-panel" class="panel">
+        <h2>Симуляція пожежі</h2>
+        <p class="muted">Клікніть на карті й натисніть «🔥 Що, якщо загориться тут?», щоб побачити, як вогонь пошириться за вітром.</p>
       </section>
 
       <section class="panel" id="fires-panel">
@@ -73,9 +81,12 @@
   <!-- Порядок важливий: спершу спільні функції і карта, потім модулі, що ними користуються. -->
   <script src="js/utils.js"></script>
   <script src="js/api.js"></script>
+  <script src="js/smooth-zoom.js"></script>
   <script src="js/map.js"></script>
   <script src="js/status.js"></script>
   <script src="fires.js"></script>
+  <script src="js/fire-render.js"></script>
+  <script src="js/fire-clusters.js"></script>
   <script src="js/fires-panel.js"></script>
   <script src="js/weather.js"></script>
   <script src="js/risk-data.js"></script>
@@ -85,6 +96,10 @@
   <script src="js/land-mask.js"></script>
   <script src="js/risk-grid.js"></script>
   <script src="js/risk-layer.js"></script>
+  <script src="js/simulation-data.js"></script>
+  <script src="js/simulation.js"></script>
+  <script src="js/history-data.js"></script>
+  <script src="js/history-layer.js"></script>
   <script src="js/search.js"></script>
 </body>
 </html>
