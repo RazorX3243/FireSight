@@ -20,6 +20,11 @@
 - Панель «Активні пожежі»: період 24 год / 2 / 3 / 4 дні, кількість у світі та на екрані, розподіл за потужністю,
   кнопка «найсильніша пожежа на екрані», показати/сховати шар, фільтр низької достовірності.
 
+## Дні 5–7 (бекенд)
+- Індекс ризику пожежі за **канадською системою FWI** (Van Wagner, 1987), як у EFFIS і Copernicus: `backend/risk.py`.
+  Система «розігрівається» на 30 днях історії погоди і рахує прогноз на 7 днів. FWI переводиться в шкалу 0–100 з 5 рівнями EFFIS.
+- `/api/risk` для точки та `/api/risk/grid` для видимої області; море відфільтровується, клітинки кешуються на 6 год.
+
 ## Запуск (Windows, PowerShell)
 
 1. Створити віртуальне середовище і встановити пакети (лише перший раз):
@@ -46,6 +51,15 @@ backend\.venv\Scripts\python.exe -m uvicorn main:app --app-dir backend --port 80
 | `GET /api/search?q=..` | пошук місця |
 | `GET /api/firms/status` | скільки запитів до NASA FIRMS використано (ліміт 5000 / 10 хв) |
 | `GET /api/fires?days=1&source=VIIRS_NOAA21_NRT&include_low=false` | активні пожежі у світі за останні `days` × 24 год (1–4) |
+| `GET /api/risk?lat=..&lon=..` | ризик пожежі в точці (FWI → 0–100), фактори погоди, прогноз на 7 днів |
+| `GET /api/risk/grid?south=..&west=..&north=..&east=..&day=0` | сітка ризику на видиму область карти |
+
+Повний опис форматів: [docs/API.md](docs/API.md).
+
+## Тести
+```powershell
+backend\.venv\Scripts\python.exe -m unittest discover -s backend -v
+```
 
 ### `/api/fires`
 - `source`: `VIIRS_NOAA21_NRT` (за замовчуванням), `VIIRS_NOAA20_NRT`, `MODIS_NRT`.
