@@ -62,7 +62,7 @@ function historyPopupHtml(fire, stub) {
       ${fire.cause ? `<div class="history-popup-row"><span class="label">Причина</span>${escapeHtml(fire.cause)}</div>` : ""}
       ${fire.summary ? `<p class="history-popup-summary">${escapeHtml(fire.summary)}</p>` : ""}
       <div class="history-popup-foot">
-        <button type="button" class="history-zoom-btn">🔍 Наблизити</button>
+        <button type="button" class="history-zoom-btn">Наблизити</button>
         ${stub ? `<span class="history-popup-stub" title="Бекенд /api/fires/history ще не підключено">демо-дані, цифри приблизні</span>` : ""}
       </div>
     </div>`;
@@ -81,7 +81,7 @@ const HistoryLegendControl = L.Control.extend({
       return `<span class="history-size"><i style="width:${d}px;height:${d}px"></i>${label}</span>`;
     }).join("");
     box.innerHTML = `
-      <div class="history-legend-title">🕰️ Історичні пожежі <span class="history-legend-source"></span></div>
+      <div class="history-legend-title">Історичні пожежі <span class="history-legend-source"></span></div>
       <div class="history-chips" role="group" aria-label="Період">${chips}</div>
       <div class="history-sizes">${sizes}</div>
       <div class="history-legend-count muted">Завантаження…</div>`;

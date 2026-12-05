@@ -13,7 +13,12 @@ const FIRE_STRONG_SINGLE_MW = 20;  // одиночна точка, сильні�
 //   0 — «Пожежі»: 2+ точки поруч або одна дуже сильна. Видно завжди.
 //   1 — «Ймовірні невеликі»: одиночна точка з нормальною/високою достовірністю. Блідіше, типово видно.
 //   2 — «Сумнівні»: одиночна з низькою достовірністю (може бути не вогонь). Типово сховані.
-const FIRE_FILTER = { small: true, doubtful: false };
+const FIRE_FILTER = {
+  small: true, doubtful: false,
+  classes: [true, true, true, true], // класи потужності FRP_CLASSES
+  daynight: "all",                    // "all" | "day" | "night"
+  maxAgeH: 0,                         // 0 — будь-які, інакше лише свіжіші за стільки годин
+};
 
 // Опукла оболонка точок (алгоритм «монотонного ланцюжка»): points = [[x, y], ...]
 function convexHull(points) {
@@ -155,7 +160,14 @@ FireLayer.include({
   _isShown(i) {
     if (!this._cat) return true;
     const cat = this._cat[i];
-    return cat === 0 || (cat === 1 ? FIRE_FILTER.small : FIRE_FILTER.doubtful);
+    if (!(cat === 0 || (cat === 1 ? FIRE_FILTER.small : FIRE_FILTER.doubtful))) return false;
+    if (!FIRE_FILTER.classes[this._cls[i]]) return false;
+    const row = this._rows[i];
+    if (FIRE_FILTER.daynight !== "all" && "day" in this._field) {
+      if (Boolean(row[this._field.day]) !== (FIRE_FILTER.daynight === "day")) return false;
+    }
+    if (FIRE_FILTER.maxAgeH && Date.now() / 1000 - row[this._field.time] > FIRE_FILTER.maxAgeH * 3600) return false;
+    return true;
   },
 
   _isPale(i) {
@@ -236,40 +248,108 @@ firePopupHtml = function (fire, sourceName) {
   return html.replace("</table>", `${rows}</table>`);
 };
 
-// ---------- фільтр у легенді ----------
-// Легенду (fireLegend) створює js/fires-panel.js, тож додаємо фільтр, коли всі скрипти завантажились.
-document.addEventListener("DOMContentLoaded", () => {
-  const box = document.createElement("div");
-  box.className = "fire-legend-filter";
-  box.innerHTML = `
-    <div class="fire-legend-filter-title">Показувати</div>
-    <label title="2+ точки поруч або одна дуже сильна"><input type="checkbox" checked disabled> Пожежі</label>
-    <label title="Одна точка супутника: можливо, невелика або нова пожежа"><input type="checkbox" data-filter="small"> Ймовірні невеликі</label>
-    <label title="Одна точка з низькою достовірністю: може бути не вогонь"><input type="checkbox" data-filter="doubtful"> Сумнівні</label>`;
-  L.DomEvent.disableClickPropagation(box);
-  fireLegend.getContainer().insertBefore(box, fireLegend.getContainer().querySelector(".fire-legend-source"));
+// ---------- плаваюча кнопка «Фільтри» ----------
+// Усе, що можна відсіяти на карті, — в одній панелі, що відкривається кнопкою.
+const FireFilters = L.Control.extend({
+  options: { position: "topright" },
+  onAdd() {
+    const box = L.DomUtil.create("div", "fire-filters");
+    box.innerHTML = `
+      <button type="button" class="fire-filters-btn" aria-expanded="false">Фільтри <span class="fire-filters-count" hidden></span></button>
+      <div class="fire-filters-panel" hidden>
+        <div class="ff-group"><div class="ff-title">Період</div>
+          <div class="ff-seg" data-ff="days"><button data-v="1">24 год</button><button data-v="2">2 дні</button><button data-v="3">3 дні</button><button data-v="4">4 дні</button></div></div>
+        <div class="ff-group"><div class="ff-title">Свіжість</div>
+          <div class="ff-seg" data-ff="age"><button data-v="0">Усі</button><button data-v="3">до 3 год</button><button data-v="6">до 6 год</button><button data-v="12">до 12 год</button></div></div>
+        <div class="ff-group"><div class="ff-title">Час доби</div>
+          <div class="ff-seg" data-ff="daynight"><button data-v="all">Усі</button><button data-v="day">День</button><button data-v="night">Ніч</button></div></div>
+        <div class="ff-group"><div class="ff-title">Потужність</div>
+          ${FRP_CLASSES.map((c, k) => `<label><input type="checkbox" data-class="${k}" checked><span class="dot" style="background:${c.color}"></span>${escapeHtml(c.label)}</label>`).join("")}</div>
+        <div class="ff-group"><div class="ff-title">Які точки</div>
+          <label title="2+ точки поруч або одна дуже сильна"><input type="checkbox" checked disabled> Пожежі</label>
+          <label title="Одна точка супутника: можливо, невелика або нова пожежа"><input type="checkbox" data-filter="small"> Ймовірні невеликі</label>
+          <label title="Одна точка з низькою достовірністю: може бути не вогонь"><input type="checkbox" data-filter="doubtful"> Сумнівні</label></div>
+        <div class="ff-foot"><span class="ff-shown"></span><button type="button" class="ff-reset">Скинути</button></div>
+      </div>`;
+    L.DomEvent.disableClickPropagation(box);
+    L.DomEvent.disableScrollPropagation(box);
+    return box;
+  },
+});
 
+document.addEventListener("DOMContentLoaded", () => {
+  const box = new FireFilters().addTo(map).getContainer();
+  const btn = box.querySelector(".fire-filters-btn");
+  const panel = box.querySelector(".fire-filters-panel");
+  const count = box.querySelector(".fire-filters-count");
   const small = box.querySelector('[data-filter="small"]');
   const doubtful = box.querySelector('[data-filter="doubtful"]');
-  small.checked = FIRE_FILTER.small;
-  doubtful.checked = FIRE_FILTER.doubtful = firesEl.low.checked;
+  const shown = box.querySelector(".ff-shown");
+  // «Враховувати низьку достовірність» тепер тут («Сумнівні»), у бічній панелі ховаємо.
+  firesEl.low.closest("label").hidden = true;
 
-  small.addEventListener("change", () => {
-    FIRE_FILTER.small = small.checked;
-    fireLayer._redraw();
+  btn.addEventListener("click", () => {
+    panel.hidden = !panel.hidden;
+    btn.setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) refresh();
   });
-  // Сумнівні точки з низькою достовірністю бекенд віддає лише на прохання (include_low),
-  // тож ця галочка працює разом із «Враховувати низьку достовірність» у панелі.
+
+  const seg = (name) => box.querySelector(`[data-ff="${name}"]`);
+  const mark = (name, v) => seg(name).querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === String(v)));
+
+  function refresh() {
+    mark("days", fireSettings.days);
+    mark("age", FIRE_FILTER.maxAgeH);
+    mark("daynight", FIRE_FILTER.daynight);
+    small.checked = FIRE_FILTER.small;
+    doubtful.checked = FIRE_FILTER.doubtful = firesEl.low.checked;
+    box.querySelectorAll("[data-class]").forEach((c) => { c.checked = FIRE_FILTER.classes[c.dataset.class]; });
+    // скільки фільтрів відрізняються від типових
+    const n = (FIRE_FILTER.maxAgeH ? 1 : 0) + (FIRE_FILTER.daynight !== "all" ? 1 : 0) +
+      (FIRE_FILTER.classes.includes(false) ? 1 : 0) + (!FIRE_FILTER.small ? 1 : 0) + (FIRE_FILTER.doubtful ? 1 : 0);
+    count.textContent = n;
+    count.hidden = !n;
+    if (fireLayer._rows) {
+      let k = 0;
+      for (let i = 0; i < fireLayer._rows.length; i++) if (fireLayer._isShown(i)) k++;
+      shown.textContent = `На карті ${k.toLocaleString("uk-UA")} з ${fireLayer._rows.length.toLocaleString("uk-UA")}`;
+    }
+  }
+  function apply() { fireLayer._redraw(); refresh(); }
+
+  seg("days").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    firesEl.period.querySelector(`button[data-days="${b.dataset.v}"]`).click(); // та сама логіка, що в панелі
+    mark("days", b.dataset.v);
+  });
+  seg("age").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    FIRE_FILTER.maxAgeH = Number(b.dataset.v); apply();
+  });
+  seg("daynight").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    FIRE_FILTER.daynight = b.dataset.v; apply();
+  });
+  box.querySelectorAll("[data-class]").forEach((c) => c.addEventListener("change", () => {
+    FIRE_FILTER.classes[c.dataset.class] = c.checked; apply();
+  }));
+  small.addEventListener("change", () => { FIRE_FILTER.small = small.checked; apply(); });
+  // Сумнівні точки бекенд віддає лише на прохання (include_low) — перезавантажуємо дані.
   doubtful.addEventListener("change", () => {
     FIRE_FILTER.doubtful = doubtful.checked;
     if (firesEl.low.checked !== doubtful.checked) {
       firesEl.low.checked = doubtful.checked;
       firesEl.low.dispatchEvent(new Event("change"));
-    } else {
-      fireLayer._redraw();
     }
+    apply();
   });
-  firesEl.low.addEventListener("change", () => {
-    doubtful.checked = FIRE_FILTER.doubtful = firesEl.low.checked;
+  box.querySelector(".ff-reset").addEventListener("click", () => {
+    Object.assign(FIRE_FILTER, { small: true, classes: [true, true, true, true], daynight: "all", maxAgeH: 0 });
+    if (firesEl.low.checked) { firesEl.low.checked = false; firesEl.low.dispatchEvent(new Event("change")); }
+    FIRE_FILTER.doubtful = false;
+    apply();
   });
+  fireLayer.on("load", refresh); // якщо шар повідомляє про нові дані
+  setInterval(() => { if (!panel.hidden) refresh(); }, 3000); // дані могли перезавантажитись
+  refresh();
 });

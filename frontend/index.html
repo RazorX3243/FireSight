@@ -5,14 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FireSight — карта ризику пожеж</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,600;1,7..72,600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="themes.css">
+  <script>try { const p = localStorage.getItem("fs-pal"); if (p) document.documentElement.dataset.palette = p; } catch (e) {}</script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="logo">🔥</span>
       <span class="title">FireSight</span>
-      <span class="subtitle">моніторинг і прогноз лісових пожеж</span>
     </div>
     <form id="search-form" class="search" autocomplete="off">
       <input id="search-input" type="search" placeholder="Знайти місце: California, Київ, Sydney…" aria-label="Пошук місця">
@@ -41,7 +44,7 @@
 
       <section id="sim-panel" class="panel">
         <h2>Симуляція пожежі</h2>
-        <p class="muted">Клікніть на карті й натисніть «🔥 Що, якщо загориться тут?», щоб побачити, як вогонь пошириться за вітром.</p>
+        <p class="muted">Клікніть на карті й натисніть «Що, якщо загориться тут?», щоб побачити, як вогонь пошириться за вітром.</p>
       </section>
 
       <section class="panel" id="fires-panel">
@@ -101,5 +104,9 @@
   <script src="js/history-data.js"></script>
   <script src="js/history-layer.js"></script>
   <script src="js/search.js"></script>
+  <script src="js/theme.js"></script>
+  <script src="js/pages.js"></script>
+  <script src="js/page-kraj.js"></script>
+  <script src="js/page-fires.js"></script>
 </body>
 </html>

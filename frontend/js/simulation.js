@@ -35,7 +35,7 @@ onPointSelected(({ lat, lon, fire, popup }) => {
   const box = document.createElement("div");
   box.className = "sim-popup";
   box.innerHTML = `
-    <button type="button" class="sim-popup-btn">🔥 ${fire ? "Як пошириться ця пожежа?" : "Що, якщо загориться тут?"}</button>
+    <button type="button" class="sim-popup-btn">${fire ? "Як пошириться ця пожежа?" : "Що, якщо загориться тут?"}</button>
     <div class="sim-popup-hint">${isLand(lat, lon)
       ? "Покаже, як вогонь пошириться за вітром"
       : "Схоже, тут вода — результат буде умовним"}</div>`;
@@ -138,7 +138,7 @@ function drawSimulation() {
   }
   simLayer.addTo(map);
   simMarker = L.marker([sim.lat, sim.lon], {
-    icon: L.divIcon({ className: "sim-ignition", html: "🔥", iconSize: [24, 24] }),
+    icon: L.divIcon({ className: "sim-ignition", html: "", iconSize: [24, 24] }),
     interactive: false,
     keyboard: false,
   }).addTo(map);

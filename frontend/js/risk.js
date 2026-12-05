@@ -68,7 +68,7 @@ function riskChartSvg(forecast = []) {
 
 function renderRisk(risk) {
   if (risk.sea) {
-    riskPanel.innerHTML = `<h2>Ризик пожежі</h2><p class="muted">🌊 Тут море, ризику пожежі немає.</p>`;
+    riskPanel.innerHTML = `<h2>Ризик пожежі</h2><p class="muted">Тут море, ризику пожежі немає.</p>`;
     return;
   }
   const level = riskLevelByKey(risk.level, risk.score);
