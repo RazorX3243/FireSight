@@ -6,9 +6,9 @@
 // Поки шар не зареєстровано, його кнопка неактивна з підказкою «ще не підключено».
 
 const MAP_LAYER_SLOTS = [
-  { key: "fires", label: "Пожежі", icon: "🔥", pendingTitle: "Шар пожеж NASA FIRMS ще не підключено" },
-  { key: "risk",  label: "Ризик",  icon: "🌡️", pendingTitle: "Шар ризику ще не підключено" },
-  { key: "history", label: "Історія", icon: "🕰️", pendingTitle: "Шар історичних пожеж ще не підключено" },
+  { key: "fires", label: "Пожежі", icon: "", pendingTitle: "Шар пожеж NASA FIRMS ще не підключено" },
+  { key: "risk",  label: "Ризик",  icon: "", pendingTitle: "Шар ризику ще не підключено" },
+  { key: "history", label: "Історія", icon: "", pendingTitle: "Шар історичних пожеж ще не підключено" },
 ];
 
 const mapLayers = {}; // key -> шар Leaflet

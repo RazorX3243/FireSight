@@ -3,7 +3,7 @@
 
 const fireLayer = new FireLayer().addTo(map);
 const fireLegend = new FireLegend().addTo(map);
-layersControl.addOverlay(fireLayer, "🔥 Пожежі (NASA FIRMS)");
+layersControl.addOverlay(fireLayer, "Пожежі (NASA FIRMS)");
 fireLegend.setMode(fireLayer.getMode());
 fireLayer.on("modechange", (event) => fireLegend.setMode(event.mode));
 let firesInfo = null; // last /api/fires response without the rows
@@ -82,7 +82,7 @@ function updateFireStats() {
   if (stats.strongest >= 0) {
     const fire = fireLayer.getFire(stats.strongest);
     firesEl.strongest.hidden = false;
-    firesEl.strongest.innerHTML = `🔥 Найсильніша на екрані: <b>${fire.frp.toFixed(0)} МВт</b> — показати →`;
+    firesEl.strongest.innerHTML = `Найсильніша на екрані: <b>${fire.frp.toFixed(0)} МВт</b> — показати →`;
     firesEl.strongest.onclick = () => {
       map.flyTo([fire.lat, fire.lon], Math.max(map.getZoom(), 9), { duration: 1.2 });
       map.once("moveend", () => showPoint(fire.lat, fire.lon, fire));
