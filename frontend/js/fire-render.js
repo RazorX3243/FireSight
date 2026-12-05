@@ -1,100 +1,136 @@
-// Як шар пожеж (FireLayer з ../fires.js) малюється на карті під час зуму.
+// Як шар пожеж (FireLayer з ../fires.js) малюється на карті.
 //
-// Дані, теплова карта (_drawHeat), статистика й вікно пожежі лишаються з fires.js без змін.
-// Цей файл замінює лише малювання:
-//   • теплова карта і точки — на двох окремих полотнах (canvas), тож вони можуть
-//     плавно перетікати одна в одну: при наближенні плями тануть, а точки проявляються;
-//   • під час зуму полотна масштабуються разом з картою, а не зникають до кінця анімації;
-//   • точки — «гарячі» кружечки з м'яким світінням; колір, як і раніше, = потужність (FRP),
-//     центр кружечка стоїть рівно в координатах пожежі NASA FIRMS.
+// Дані, статистика й вікно пожежі лишаються з fires.js (Богдана).
+// Цей файл замінює лише малювання, щоб воно не гальмувало:
+//   • огляд («сяйво») і точки («приціли») — на окремих полотнах (canvas); при наближенні
+//     огляд тане, а точки проявляються;
+//   • під час зуму і перетягування полотна лише зсуваються й масштабуються (це майже
+//     безкоштовно), а перемальовуються у фоні частинами по кілька мілісекунд за кадр,
+//     тож кадри не пропускаються;
+//   • полотна трохи більші за екран, щоб при перетягуванні не було порожніх країв.
+// Центр кожної точки стоїть рівно в координатах пожежі NASA FIRMS, колір = потужність (FRP).
 
-// Зум, на якому відбувається перехід. Між цими значеннями видно і плями, і точки.
-const FIRE_BLEND = {
-  pointsFrom: 4.3, // точки починають проявлятися
-  pointsFull: 5.8, // точки повністю видимі
-  heatFrom: 4.9,   // теплова карта починає танути
-  heatGone: 6.6,   // теплової карти вже немає
-};
+// ---------- вигляд ----------
+// Здалеку — «Сяйво»: кожна пожежа ледь світиться, а там, де їх тисячі, все розгоряється.
+// Зблизька — «Приціли»: тонкий хрестик рівно в координаті пожежі, колір = потужність.
+
+// Зум, на якому огляд переходить у точки. Між цими значеннями видно і те, і те.
+const FIRE_BLEND = { pointsFrom: 4.0, pointsFull: 6.2, overviewFrom: 4.6, overviewGone: 7.2 };
+
+const FIRE_PAD = 0.15;          // полотно більше за екран на 15 % з кожного боку
+const FIRE_FRAME_BUDGET = 4;    // мс на кадр для фонового малювання точок
+const OVERVIEW_RES = 0.5;       // огляд розмитий/грубий — малюємо його в половинній роздільності
 
 function smoothstep(from, to, x) {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
   return t * t * (3 - 2 * t);
 }
 
-// Прозорість кожного шару для дробового зуму: { heat: 0..1, points: 0..1 }
+// Прозорість огляду і точок для дробового зуму.
 function fireBlend(zoom) {
   return {
-    heat: 1 - smoothstep(FIRE_BLEND.heatFrom, FIRE_BLEND.heatGone, zoom),
+    overview: 1 - smoothstep(FIRE_BLEND.overviewFrom, FIRE_BLEND.overviewGone, zoom),
     points: smoothstep(FIRE_BLEND.pointsFrom, FIRE_BLEND.pointsFull, zoom),
   };
 }
 
-// Радіус точки росте з зумом плавно, без стрибків.
+// Розмір точки плавно росте з зумом.
 function firePointRadius(zoom) {
-  return Math.min(7, Math.max(1.4, 1.4 + (zoom - 4) * 0.85));
+  return Math.min(6, Math.max(1.4, 1.4 + (zoom - 4) * 0.75));
 }
-// Сильніші пожежі трохи більші — так їх видно серед слабких.
-const FIRE_CLASS_SIZE = [0.8, 0.95, 1.1, 1.3];
 
-// ---------- вигляд точки ----------
-// Кожна точка — готова маленька картинка (спрайт): м'яке світіння навколо,
-// світліший «гарячий» центр, тонкий темний контур, щоб точку було видно і на супутнику.
-const fireSprites = {};
-
-function mixWithWhite(hex, amount) {
+function hexToRgb(hex) {
   const n = parseInt(hex.slice(1), 16);
-  const channel = (shift) => Math.round(((n >> shift) & 255) + (255 - ((n >> shift) & 255)) * amount);
-  return `rgb(${channel(16)},${channel(8)},${channel(0)})`;
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
+const FRP_RGB = FRP_CLASSES.map((c) => hexToRgb(c.color));
+const rgba = ([r, g, b], a) => `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${a})`;
 
-function hexToRgba(hex, alpha) {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
-}
-
-function getFireSprite(cls, radius, dpr) {
-  const r = Math.round(radius * 4) / 4; // кешуємо з кроком 0.25 px
-  const key = `${cls}:${r}:${dpr}`;
-  if (fireSprites[key]) return fireSprites[key];
-
-  const color = FRP_CLASSES[cls].color;
-  const glow = r * 2.4;
-  const size = Math.ceil(glow * dpr) * 2 + 2;
+// ---------- спрайти (готові маленькі картинки точок) ----------
+const fireSpriteCache = {};
+function cachedSprite(key, size, draw) {
+  if (fireSpriteCache[key]) return fireSpriteCache[key];
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext("2d");
-  const c = size / 2;
-  ctx.scale(dpr, dpr);
-  const cc = c / dpr;
-
-  // 1) світіння
-  const halo = ctx.createRadialGradient(cc, cc, r * 0.6, cc, cc, glow);
-  halo.addColorStop(0, hexToRgba(color, 0.55));
-  halo.addColorStop(0.45, hexToRgba(color, 0.18));
-  halo.addColorStop(1, hexToRgba(color, 0));
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(cc, cc, glow, 0, Math.PI * 2);
-  ctx.fill();
-
-  // 2) тонкий темний контур
-  ctx.beginPath();
-  ctx.arc(cc, cc, r + 0.6, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(25, 8, 4, 0.7)";
-  ctx.fill();
-
-  // 3) ядро: світлий центр → колір класу
-  const core = ctx.createRadialGradient(cc - r * 0.25, cc - r * 0.25, 0, cc, cc, r);
-  core.addColorStop(0, mixWithWhite(color, 0.7));
-  core.addColorStop(0.55, color);
-  core.addColorStop(1, color);
-  ctx.fillStyle = core;
-  ctx.beginPath();
-  ctx.arc(cc, cc, r, 0, Math.PI * 2);
-  ctx.fill();
-
-  return (fireSprites[key] = canvas);
+  canvas.width = canvas.height = Math.max(2, Math.ceil(size));
+  draw(canvas.getContext("2d"), canvas.width / 2);
+  return (fireSpriteCache[key] = canvas);
 }
+
+// Світна пляма для «сяйва»: додається світлом, як вогні нічного міста з космосу.
+function glowSprite(cls, r, dpr) {
+  const rr = Math.round(r * 4) / 4;
+  return cachedSprite(`glow:${cls}:${rr}:${dpr}`, rr * 2 * dpr, (ctx, c) => {
+    const g = ctx.createRadialGradient(c, c, 0, c, c, c);
+    const rgb = FRP_RGB[cls];
+    g.addColorStop(0, rgba(rgb.map((v) => v + (255 - v) * 0.5), 1));
+    g.addColorStop(0.18, rgba(rgb, 0.9));
+    g.addColorStop(0.5, rgba(rgb, 0.25));
+    g.addColorStop(1, rgba(rgb, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, c * 2, c * 2);
+  });
+}
+
+// ---------- як малюється кожна точка в кожному стилі ----------
+// begin() готує все потрібне один раз, draw(...) малює частину пожеж [from, to).
+const FIRE_POINT_STYLES = {
+  // «Приціли»: тонкий хрестик рівно в координаті, як на картах пожежників. Колір = потужність.
+  cross: {
+    begin(layer, view) {
+      const arm = Math.max(2.5, firePointRadius(view.zoom) * 1.6);
+      return { arm, margin: arm + 2, pale: [] };
+    },
+    draw(layer, ctx, view, st, from, to, dpr) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      let cls = -1;
+      const flush = () => {
+        ctx.strokeStyle = "rgba(10, 4, 2, 0.8)"; // темна підкладка, щоб хрестик читався на супутнику
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.strokeStyle = FRP_CLASSES[cls].color;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      };
+      ctx.beginPath();
+      for (let i = from; i < to; i++) {
+        const px = layer._x[i] * view.scale - view.ox;
+        const py = layer._y[i] * view.scale - view.oy;
+        if (px < -st.margin || py < -st.margin || px > view.w + st.margin || py > view.h + st.margin) continue;
+        if (!layer._isShown(i)) continue;
+        if (layer._isPale(i)) { st.pale.push(i); continue; } // одиночні — окремо, блідіше
+        if (layer._cls[i] !== cls) {
+          if (cls !== -1) flush();
+          cls = layer._cls[i];
+          ctx.beginPath();
+        }
+        const a = st.arm * [0.8, 0.95, 1.1, 1.35][cls];
+        const x = Math.round(px) + 0.5;
+        const y = Math.round(py) + 0.5;
+        ctx.moveTo(x - a, y); ctx.lineTo(x + a, y);
+        ctx.moveTo(x, y - a); ctx.lineTo(x, y + a);
+      }
+      if (cls !== -1) flush();
+
+      // Ймовірні невеликі й сумнівні (одиночні точки): тонший, блідий хрестик без підкладки
+      if (st.pale.length) {
+        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = 1;
+        for (const i of st.pale) {
+          const x = Math.round(layer._x[i] * view.scale - view.ox) + 0.5;
+          const y = Math.round(layer._y[i] * view.scale - view.oy) + 0.5;
+          const a = st.arm * 0.75;
+          ctx.strokeStyle = FRP_CLASSES[layer._cls[i]].color;
+          ctx.beginPath();
+          ctx.moveTo(x - a, y); ctx.lineTo(x + a, y);
+          ctx.moveTo(x, y - a); ctx.lineTo(x, y + a);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+        st.pale.length = 0;
+      }
+    },
+  },
+};
 
 // ---------- шар ----------
 FireLayer.include({
@@ -104,28 +140,26 @@ FireLayer.include({
       map.createPane("fires").style.zIndex = 450; // над підкладкою, під маркером вибраної точки
     }
     const pane = map.getPane("fires");
-    const makeCanvas = () => {
-      const canvas = L.DomUtil.create("canvas", "fires-canvas leaflet-zoom-animated", pane);
+    const makeBuffer = (extraClass) => {
+      const canvas = L.DomUtil.create("canvas", `fires-canvas leaflet-zoom-animated ${extraClass}`, pane);
       canvas.style.pointerEvents = "none"; // кліки йдуть на карту, влучання рахуємо самі
       canvas.style.opacity = 0;
-      return canvas;
+      return { canvas, view: null };
     };
-    // Дві копії теплової карти: нову малюємо в приховану й плавно міняємо місцями.
-    this._heatCanvases = [makeCanvas(), makeCanvas()];
-    this._heatViews = [null, null];
-    this._heatFront = 0;
-    this._pointsCanvas = makeCanvas();
-    this._pointsView = null;
-    this._canvas = this._pointsCanvas; // для сумісності з кодом, що чекає this._canvas
+    // По дві копії: показуємо одну, нову малюємо в іншу й міняємо місцями.
+    this._overview = [makeBuffer("fires-overview"), makeBuffer("fires-overview")];
+    this._overviewFront = 0;
+    this._points = [makeBuffer("fires-points"), makeBuffer("fires-points")];
+    this._pointsFront = 0;
+    this._job = null;
+    this._canvas = this._points[0].canvas; // для сумісності з кодом, що чекає this._canvas
     this._redraw();
   },
 
   onRemove() {
-    [...this._heatCanvases, this._pointsCanvas].forEach((canvas) => L.DomUtil.remove(canvas));
-    this._heatCanvases = null;
-    this._pointsCanvas = null;
-    this._canvas = null;
-    this._map = null;
+    this._cancelJob();
+    [...this._overview, ...this._points].forEach((b) => L.DomUtil.remove(b.canvas));
+    this._overview = this._points = this._canvas = this._map = null;
   },
 
   getEvents() {
@@ -139,175 +173,225 @@ FireLayer.include({
     };
   },
 
-  // "heat" — переважно видно теплову карту, "points" — переважно точки (для легенди).
+  // "heat" — здалеку (легенда показує шкалу «мало/багато»), "points" — окремі пожежі.
   getMode() {
     if (!this._map) return "heat";
-    return fireBlend(this._map.getZoom()).points >= 0.5 ? "points" : "heat";
+    return this._map.getZoom() < 5.5 ? "heat" : "points";
   },
 
-  // Повне перемальовування (після зуму, переміщення, нових даних).
+  // ---- події ----
+
+  // Після зуму/переміщення/нових даних: усе перемальовуємо одразу й точно.
   _redraw() {
-    if (!this._map || !this._pointsCanvas) return;
+    if (!this._map || !this._points) return;
     const size = this._map.getSize();
     if (!size.x || !size.y) return; // карта прихована
     const blend = fireBlend(this._map.getZoom());
-    this._updateHeat(blend, true);
-    this._updatePoints(blend);
+    this._renderOverview(blend);
+    this._cancelJob();
+    if (blend.points > 0 && this._count) {
+      this._startPointsJob();
+      this._runJob(Infinity);
+    } else {
+      this._points.forEach((b) => { b.view = null; });
+    }
+    this._placeAll();
     this._notifyMode();
   },
 
-  // Кадр плавного зуму: точки малюємо заново (це швидко), теплову карту лише масштабуємо
-  // і зрідка перемальовуємо (вона повільніша: 20–60 мс).
+  // Кадр плавного зуму: лише зсуваємо/масштабуємо полотна; перемальовуємо у фоні, коли
+  // картинка вже надто розтягнута чи стиснута.
   _onZoomFrame(event) {
     if (!event || !(event.flyTo || event.pinch)) return; // кінець звичайного зуму: далі буде moveend
-    const blend = fireBlend(this._map.getZoom());
-    this._updateHeat(blend, false);
-    this._updatePoints(blend);
-    this._notifyMode();
     this._skipMove = true; // "move" цього ж кадру вже оброблено
+    const zoom = this._map.getZoom();
+    const blend = fireBlend(zoom);
+
+    const ov = this._overview[this._overviewFront];
+    if (blend.overview > 0 && this._count) {
+      const dz = ov.view ? zoom - ov.view.zoom : -Infinity;
+      // Віддаляємось — стиснута картинка лишає порожні краї, тож оновлюємо частіше.
+      const limit = dz < 0 ? 0.4 : 1;
+      if (Math.abs(dz) > limit && performance.now() - (this._overviewTime || 0) > 120) {
+        this._renderOverview(blend);
+      }
+    }
+
+    if (blend.points > 0 && this._count) {
+      const front = this._points[this._pointsFront];
+      const dz = front.view ? Math.abs(zoom - front.view.zoom) : Infinity;
+      if (dz > 0.2 && !this._job) this._startPointsJob();
+    }
+    this._placeAll();
+    this._notifyMode();
   },
 
   _onMoveFrame() {
     if (this._skipMove) { this._skipMove = false; return; }
-    // Перетягування карти: теплова карта їде разом з картою сама, точки дорисовуємо по краях.
-    if (this._frame) return;
-    this._frame = requestAnimationFrame(() => {
-      this._frame = null;
-      if (this._map) this._updatePoints(fireBlend(this._map.getZoom()));
-    });
+    // Перетягування: полотна їдуть разом з картою; поки тягнемо, точки дорисовуються у фоні.
+    if (!this._job && this._count && fireBlend(this._map.getZoom()).points > 0 &&
+        performance.now() - (this._pointsTime || 0) > 150) {
+      this._startPointsJob();
+    }
   },
 
-  // Звичайна анімація зуму: Leaflet плавно масштабує полотна CSS-ом (як плитки підкладки),
-  // а прозорість плавно змінюється до нового рівня. Точне перемальовування — на moveend.
+  // Звичайна анімація: Leaflet плавно масштабує полотна CSS-ом, як плитки підкладки.
   _onZoomAnim(event) {
-    const blend = fireBlend(event.zoom);
-    this._heatCanvases.forEach((canvas, i) => {
-      if (this._heatViews[i]) this._transform(canvas, this._heatViews[i], event.center, event.zoom);
-    });
-    this._setOpacity(this._heatCanvases[this._heatFront], this._heatViews[this._heatFront] ? blend.heat : 0);
-    if (this._pointsView) this._transform(this._pointsCanvas, this._pointsView, event.center, event.zoom);
-    this._setOpacity(this._pointsCanvas, this._pointsView ? blend.points : 0);
+    this._cancelJob();
+    const origin = this._map._getNewPixelOrigin(event.center, event.zoom);
+    this._placeAll(event.zoom, origin);
   },
 
-  // Зсув і масштаб полотна, намальованого для view, під новий центр і зум карти.
-  _transform(canvas, view, center, zoom) {
+  // ---- розміщення полотен ----
+
+  // Ділянка карти (з запасом), для якої зараз малюємо.
+  _makeView() {
     const map = this._map;
-    const scale = map.getZoomScale(zoom, view.zoom);
-    const offset = map.getSize().multiplyBy(0.5).multiplyBy(-scale)
-      .add(map.project(view.center, zoom))
-      .subtract(map._getNewPixelOrigin(center, zoom));
-    L.DomUtil.setTransform(canvas, offset, scale);
+    const size = map.getSize();
+    const zoom = map.getZoom();
+    const center = map.project(map.getCenter(), zoom);
+    const padX = Math.round(size.x * FIRE_PAD);
+    const padY = Math.round(size.y * FIRE_PAD);
+    return {
+      zoom,
+      scale: 2 ** zoom,
+      ox: center.x - size.x / 2 - padX, // світові пікселі лівого верхнього кута полотна
+      oy: center.y - size.y / 2 - padY,
+      w: size.x + padX * 2,
+      h: size.y + padY * 2,
+    };
+  },
+
+  // Ставить полотно, намальоване для buffer.view, на своє місце для зуму zoom.
+  _place(buffer, zoom, origin) {
+    const s = 2 ** (zoom - buffer.view.zoom);
+    L.DomUtil.setTransform(buffer.canvas, L.point(buffer.view.ox * s - origin.x, buffer.view.oy * s - origin.y), s);
+  },
+
+  _placeAll(zoom = this._map.getZoom(), origin = this._map.getPixelOrigin()) {
+    const blend = fireBlend(zoom);
+    this._overview.forEach((b, i) => {
+      if (b.view) this._place(b, zoom, origin);
+      this._setOpacity(b.canvas, b.view && i === this._overviewFront ? blend.overview : 0);
+    });
+    this._points.forEach((b, i) => {
+      if (b.view) this._place(b, zoom, origin);
+      this._setOpacity(b.canvas, b.view && i === this._pointsFront ? blend.points : 0);
+    });
   },
 
   _setOpacity(canvas, value) {
-    const v = value < 0.01 ? 0 : Math.round(value * 100) / 100;
-    if (canvas.style.opacity !== String(v)) canvas.style.opacity = v;
+    const v = String(value < 0.01 ? 0 : Math.round(value * 100) / 100);
+    if (canvas.style.opacity !== v) canvas.style.opacity = v;
+    // Невидиме полотно ховаємо зовсім, щоб браузер не витрачав час на його показ
+    const visibility = v === "0" ? "hidden" : "";
+    if (canvas.style.visibility !== visibility) canvas.style.visibility = visibility;
   },
 
-  // Полотно на весь екран карти в поточному положенні.
-  _prepareCanvas(canvas, dpr) {
-    const map = this._map;
-    const size = map.getSize();
-    const width = Math.round(size.x * dpr);
-    const height = Math.round(size.y * dpr);
+  _resizeCanvas(canvas, view, res) {
+    const width = Math.round(view.w * res);
+    const height = Math.round(view.h * res);
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
-      canvas.style.width = `${size.x}px`;
-      canvas.style.height = `${size.y}px`;
     }
-    L.DomUtil.setPosition(canvas, map.containerPointToLayerPoint([0, 0]));
+    canvas.style.width = `${view.w}px`;
+    canvas.style.height = `${view.h}px`;
     const ctx = canvas.getContext("2d");
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
     ctx.clearRect(0, 0, width, height);
     return ctx;
   },
 
-  _currentView() {
-    return { center: this._map.getCenter(), zoom: this._map.getZoom() };
-  },
-
-  // ---- теплова карта ----
-  _updateHeat(blend, final) {
-    const map = this._map;
-    const front = this._heatFront;
-    const frontView = this._heatViews[front];
-    const zoom = map.getZoom();
-
-    if (blend.heat <= 0 || !this._count) {
-      this._heatCanvases.forEach((canvas) => this._setOpacity(canvas, 0));
-      if (final) this._heatViews = [null, null];
+  // ---- огляд (здалеку) ----
+  _renderOverview(blend) {
+    if (blend.overview <= 0 || !this._count) {
+      this._overview.forEach((b) => { b.view = null; });
       return;
     }
-
-    // Чи треба малювати теплову карту заново, а не просто масштабувати стару?
-    let rerender;
-    if (final) {
-      rerender = true;
-    } else if (!frontView) {
-      rerender = true; // її ще немає (наприклад, віддаляємось від точок)
-    } else {
-      // При віддаленні стара картинка стискається й лишає порожні краї — оновлюємо частіше.
-      const dz = zoom - frontView.zoom;
-      const limit = dz < 0 ? 0.45 : 1.2;
-      rerender = Math.abs(dz) > limit && performance.now() - (this._heatTime || 0) > 140;
-    }
-
-    if (rerender) {
-      // Малюємо в задню копію й плавно міняємо копії місцями.
-      const back = 1 - front;
-      const canvas = this._heatCanvases[back];
-      const ctx = this._prepareCanvas(canvas, 1); // плями розмиті — подвійна щільність пікселів не потрібна
-      const size = map.getSize();
-      const { scale, offsetX, offsetY } = this._view();
-      this._drawHeat(ctx, size, 1, scale, offsetX, offsetY);
-      this._heatViews[back] = this._currentView();
-      this._heatTime = performance.now();
-      this._heatFront = back;
-      this._setOpacity(canvas, blend.heat);
-      this._setOpacity(this._heatCanvases[front], 0);
-      if (frontView) this._transform(this._heatCanvases[front], frontView, map.getCenter(), zoom);
-    } else {
-      this._transform(this._heatCanvases[front], frontView, map.getCenter(), zoom);
-      this._setOpacity(this._heatCanvases[front], blend.heat);
-      const other = this._heatViews[1 - front];
-      if (other) this._transform(this._heatCanvases[1 - front], other, map.getCenter(), zoom);
-    }
+    const back = 1 - this._overviewFront;
+    const buffer = this._overview[back];
+    const view = this._makeView();
+    const ctx = this._resizeCanvas(buffer.canvas, view, OVERVIEW_RES);
+    this._drawGlowOverview(ctx, view);
+    buffer.view = view;
+    this._overviewFront = back;
+    this._overviewTime = performance.now();
   },
 
-  // ---- точки ----
-  _updatePoints(blend) {
-    const canvas = this._pointsCanvas;
-    if (blend.points <= 0 || !this._count) {
-      if (this._pointsView) {
-        this._prepareCanvas(canvas, 1);
-        this._pointsView = null;
-      }
-      this._setOpacity(canvas, 0);
-      return;
-    }
-
-    const map = this._map;
-    const dpr = window.devicePixelRatio || 1;
-    const ctx = this._prepareCanvas(canvas, dpr);
-    const size = map.getSize();
-    const zoom = map.getZoom();
-    const { scale, offsetX, offsetY } = this._view();
-    const baseRadius = firePointRadius(zoom);
-    const sprites = FIRE_CLASS_SIZE.map((k, cls) => getFireSprite(cls, baseRadius * k, dpr));
-    const margin = baseRadius * 3.5;
-
-    // Рядки відсортовані від слабких до сильних, тож сильні пожежі лягають зверху.
+  // Огляд «Сяйво»: кожна пожежа — тьмяна світна цятка, яка додається світлом.
+  // Поодинокі ледь жевріють, а там, де їх тисячі, розгоряється яскраве сяйво.
+  _drawGlowOverview(ctx, view) {
+    const sprite = glowSprite(2, 7, OVERVIEW_RES);
+    const half = sprite.width / 2;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = Math.min(0.5, 0.14 + Math.max(0, view.zoom - 2) * 0.09);
+    const m = 10;
     for (let i = 0; i < this._count; i++) {
-      const px = this._x[i] * scale - offsetX;
-      const py = this._y[i] * scale - offsetY;
-      if (px < -margin || py < -margin || px > size.x + margin || py > size.y + margin) continue;
-      const sprite = sprites[this._cls[i]];
-      const half = sprite.width / 2;
-      ctx.drawImage(sprite, Math.round(px * dpr - half), Math.round(py * dpr - half));
+      const px = this._x[i] * view.scale - view.ox;
+      const py = this._y[i] * view.scale - view.oy;
+      if (px < -m || py < -m || px > view.w + m || py > view.h + m) continue;
+      if (!this._isShown(i)) continue;
+      ctx.drawImage(sprite, Math.round(px * OVERVIEW_RES - half), Math.round(py * OVERVIEW_RES - half));
     }
-    this._pointsView = this._currentView();
-    this._setOpacity(canvas, blend.points);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
+  },
+
+  // ---- точки: фонове малювання частинами ----
+  _startPointsJob() {
+    const back = 1 - this._pointsFront;
+    const buffer = this._points[back];
+    const view = this._makeView();
+    const dpr = window.devicePixelRatio || 1;
+    const style = FIRE_POINT_STYLES.cross;
+    buffer.view = null; // поки малюємо, ця копія схована
+    this._setOpacity(buffer.canvas, 0);
+    const ctx = this._resizeCanvas(buffer.canvas, view, dpr);
+    if (this._drawAreas) this._drawAreas(ctx, view, dpr); // області пожеж (js/fire-clusters.js) — під точками
+    this._job = {
+      back,
+      view,
+      dpr,
+      style,
+      state: style.begin(this, view, dpr),
+      ctx,
+      next: 0,
+      frame: requestAnimationFrame(() => this._runJob(FIRE_FRAME_BUDGET)),
+    };
+  },
+
+  _runJob(budget) {
+    const job = this._job;
+    if (!job || !this._map) return;
+    cancelAnimationFrame(job.frame);
+    const start = performance.now();
+    const BATCH = 400;
+    while (job.next < this._count) {
+      const to = Math.min(this._count, job.next + BATCH);
+      job.style.draw(this, job.ctx, job.view, job.state, job.next, to, job.dpr);
+      job.next = to;
+      if (performance.now() - start > budget) break;
+    }
+    if (job.next < this._count) {
+      job.frame = requestAnimationFrame(() => this._runJob(FIRE_FRAME_BUDGET));
+      return;
+    }
+    // Готово: нова картинка замінює стару
+    this._points[job.back].view = job.view;
+    this._pointsFront = job.back;
+    this._pointsTime = performance.now();
+    this._job = null;
+    this._placeAll();
+  },
+
+  _cancelJob() {
+    if (!this._job) return;
+    cancelAnimationFrame(this._job.frame);
+    this._job = null;
   },
 
   _notifyMode() {
@@ -318,16 +402,21 @@ FireLayer.include({
     }
   },
 
+  // Фільтр (js/fire-clusters.js): чи показувати точку і чи малювати її блідою.
+  _isShown() { return true; },
+  _isPale() { return false; },
+
   // Найближча пожежа до точки екрана (в межах maxDistance px) або -1.
   fireAt(containerPoint, maxDistance = 8) {
     if (!this._map || !this._count) return -1;
     const { scale, offsetX, offsetY } = this._view();
-    const limit = Math.max(maxDistance, firePointRadius(this._map.getZoom()) * 1.3 + 3);
+    const limit = Math.max(maxDistance, firePointRadius(this._map.getZoom()) * 1.5 + 3);
     let best = -1;
     let bestDist = limit * limit;
     for (let i = 0; i < this._count; i++) {
       const dx = this._x[i] * scale - offsetX - containerPoint.x;
       if (dx > limit || dx < -limit) continue;
+      if (!this._isShown(i)) continue;
       const dy = this._y[i] * scale - offsetY - containerPoint.y;
       const dist = dx * dx + dy * dy;
       if (dist <= bestDist) { // "<=" — при рівності береться сильніша (вона пізніше в списку)

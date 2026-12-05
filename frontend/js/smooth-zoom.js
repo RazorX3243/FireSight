@@ -7,9 +7,9 @@
 
 const SmoothWheelZoom = L.Handler.extend({
   options: {
-    pxPerZoomLevel: 240, // скільки пікселів прокрутки = 1 рівень зуму (один клік коліщатка ≈ 100 px ≈ 0.4 рівня)
+    pxPerZoomLevel: 170, // скільки пікселів прокрутки = 1 рівень зуму (один клік коліщатка ≈ 100 px ≈ 0.6 рівня)
     pinchPxPerZoomLevel: 60, // щипок на тачпаді (wheel + ctrlKey) дає маленькі дельти, тож він чутливіший
-    easing: 0.22,        // яку частку відстані до цілі проходимо за кадр (менше — плавніше, але повільніше)
+    stiffness: 10,       // «пружина»: більше — швидше доїжджає до цілі, менше — м'якше й довше ковзає (≈ 0.4 с)
   },
 
   addHooks() {
@@ -37,6 +37,8 @@ const SmoothWheelZoom = L.Handler.extend({
       map._stop();
       this._zoom = map.getZoom();
       this._target = this._zoom;
+      this._velocity = 0;
+      this._lastTime = 0;
       map._moveStart(true, false);
       this._frame = requestAnimationFrame(() => this._step());
     }
@@ -49,9 +51,21 @@ const SmoothWheelZoom = L.Handler.extend({
 
   _step() {
     const map = this._map;
-    const diff = this._target - this._zoom;
-    const done = Math.abs(diff) < 0.003;
-    this._zoom = done ? this._target : this._zoom + diff * this.options.easing;
+    // Зум рухається як на пружині з гасінням: плавно розганяється і плавно гальмує,
+    // а нові клацання коліщатка лише підсувають ціль — швидкість не стрибає, тож рух без ривків.
+    // Крок залежить від часу між кадрами, тому однаково на 60, 100 і 144 Гц.
+    const now = performance.now();
+    const dt = Math.min(0.05, (now - (this._lastTime || now - 16.7)) / 1000);
+    this._lastTime = now;
+    const w = this.options.stiffness;
+    for (let t = 0; t < dt; t += 0.004) { // дрібні під-кроки — стабільно навіть при просіданні кадрів
+      const h = Math.min(0.004, dt - t);
+      const accel = w * w * (this._target - this._zoom) - 2 * w * this._velocity;
+      this._velocity += accel * h;
+      this._zoom += this._velocity * h;
+    }
+    const done = Math.abs(this._target - this._zoom) < 0.002 && Math.abs(this._velocity) < 0.02;
+    if (done) this._zoom = this._target;
 
     // Центр, при якому _anchorLatLng опиниться рівно під курсором
     const zoom = this._zoom;

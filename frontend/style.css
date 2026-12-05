@@ -187,11 +187,11 @@ html, body {
 .check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 6px; cursor: pointer; }
 .check input { accent-color: var(--accent); }
 
-/* ---------- fires layer: smooth heatmap <-> points ---------- */
-/* Прозорість змінюється плавно: теплова карта тане, точки проявляються. */
-.fires-canvas { transition: opacity .3s linear; }
+/* ---------- fires layer: smooth overview <-> points ---------- */
+/* Огляд (плями/соти) тане плавно; точки міняються миттєво, щоб не двоїлись. */
+.fires-overview { transition: opacity .3s linear; }
 .leaflet-zoom-anim .fires-canvas.leaflet-zoom-animated {
-  transition: transform .25s cubic-bezier(0, 0, .25, 1), opacity .3s linear;
+  transition: transform .25s cubic-bezier(0, 0, .25, 1), opacity .25s linear;
 }
 
 /* ---------- fires legend ---------- */
@@ -242,6 +242,12 @@ html, body {
 .fire-popup td { padding: 3px 0; vertical-align: top; }
 .fire-popup td:first-child { color: var(--muted); padding-right: 12px; white-space: nowrap; }
 .fire-popup .muted { font-size: 12px; }
+.fire-popup td.fire-popup-note { color: var(--muted); font-size: 12px; padding-top: 8px; border-top: 1px solid var(--border); white-space: normal; max-width: 240px; }
+.fire-legend-filter { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); display: grid; gap: 2px; }
+.fire-legend-filter-title { color: var(--muted); font-size: 11px; }
+.fire-legend-filter label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.fire-legend-filter input { accent-color: var(--accent); margin: 0; }
+.fire-popup td.fire-popup-section { color: var(--text); font-weight: 700; padding-top: 8px; border-top: 1px solid var(--border); }
 
 /* ---------- fire risk ---------- */
 .panel h3 { margin: 14px 0 6px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
