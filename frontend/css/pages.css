@@ -1,64 +1,307 @@
 /* «Мій край», «Пожежі» (список), «Поради». Власник — гілка C (yehor/design-pages).
-   Розворот .split, .facts, кнопки — у base.css. Кольори лише зі змінних. */
+   Розворот .split, .facts, кнопки — у base.css. Кольори лише зі змінних (DESIGN.md §2).
+   Рух: «тепло проступає» (§6) — скан, нагрітися, охолонути; лише transform/opacity/clip-path. */
 
-/* ---------- Мій край ---------- */
-.kraj-search { position: relative; display: flex; gap: var(--s-2); max-width: 460px; margin: var(--s-2) 0 var(--s-7); }
-.kraj-search input {
-  flex: 1; min-width: 0; min-height: 44px; padding: 0 var(--s-4);
-  border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--surface); color: var(--text);
+/* ================= Мій край ================= */
+.kraj-head h1 { margin: 0 0 var(--s-3); }
+.kraj-search { position: relative; display: flex; gap: var(--s-2); max-width: 460px; margin: 0 0 var(--s-8); }
+.kraj-search .field { flex: 1; min-width: 0; }
+.kraj-search .search-results { top: calc(100% + 4px); left: 0; right: 0; }
+
+/* --- головна цифра: індекс без кольору, рівень — зразком і словом --- */
+.score { margin: 0 0 var(--s-7); }
+.score-top { display: flex; align-items: flex-end; gap: var(--s-5); flex-wrap: wrap; }
+.score-num {
+  display: block; margin: 0 0 -0.06em;
+  font: 300 clamp(5.5rem, 3rem + 8vw, 9.5rem)/0.78 var(--font-display);
+  font-variation-settings: "FLAR" 100, "VOLM" 70; letter-spacing: -0.05em; font-variant-numeric: tabular-nums;
 }
-.kraj-search input:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.kraj-search button {
-  min-height: 44px; padding: 0 var(--s-5); border: 0; border-radius: var(--r-pill);
-  background: var(--accent); color: var(--on-accent); font: 600 var(--fs-ui)/1 var(--font-body); cursor: pointer;
-  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) ease;
+.score-side { display: grid; gap: var(--s-1); padding-bottom: var(--s-2); }
+.score-level { display: flex; align-items: center; gap: var(--s-3); font: 600 var(--fs-xl)/1.15 var(--font-display); font-variation-settings: "FLAR" 60; }
+.score-level .risk-swatch { width: 28px; height: 28px; border-radius: var(--r-sm); }
+.score-level-text { display: inline-block; overflow: hidden; }
+.score-level-text > span { display: inline-block; }
+.score-when { color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-sm); }
+
+/* шкала 0–100: п'ять рівнів зі штриховкою, маркер їде */
+.scale { position: relative; margin-top: var(--s-5); max-width: 520px; }
+.scale-bands { display: flex; height: 10px; gap: 2px; }
+.scale-bands .risk-swatch { flex: 1; width: auto; height: 100%; border-radius: 2px; }
+.scale-marker {
+  position: absolute; left: 0; right: 0; top: -6px; height: 22px; pointer-events: none;
+  transform: translateX(calc(var(--v, 0) * 1%)); transition: transform 560ms var(--ease-in-out);
 }
-.kraj-search button:hover { background: var(--accent-hover); }
-.kraj-search button:active { transform: scale(0.97); }
+.scale-marker::before { content: ""; position: absolute; left: -1.5px; top: 0; width: 3px; height: 22px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--surface); }
+.scale-ticks { display: flex; justify-content: space-between; margin-top: var(--s-2); color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs); font-variant-numeric: tabular-nums; }
 
-.big-score { display: flex; align-items: baseline; gap: var(--s-4); padding-bottom: var(--s-4); margin-bottom: var(--s-5); border-bottom: 1px solid var(--line); }
-.big-score > b {
-  font: 300 clamp(5rem, 3rem + 6vw, 8rem)/0.8 var(--font-display); font-variation-settings: "FLAR" 100, "VOLM" 70;
-  letter-spacing: -0.045em; font-variant-numeric: tabular-nums;
+/* --- тиждень: стовпчики ростуть від основи, вибраний день піднімається --- */
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--s-2); margin: 0 0 var(--s-4); padding: 0; list-style: none; }
+.week-day {
+  display: grid; grid-template-rows: 96px auto auto; gap: var(--s-2); justify-items: center;
+  width: 100%; padding: var(--s-2) 0 var(--s-2); border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text);
+  font: inherit; cursor: pointer;
+  transition: transform var(--d-fast) var(--ease-out), background-color var(--d-fast) ease;
 }
-.big-level { font: 600 var(--fs-xl)/1.2 var(--font-display); font-variation-settings: "FLAR" 60; }
+.week-bar { position: relative; width: min(40px, 72%); height: 96px; border-bottom: 1px solid var(--line-strong); }
+.week-bar .risk-swatch {
+  position: absolute; inset: 0; width: auto; height: auto; border-radius: 3px 3px 0 0;
+  clip-path: inset(calc((1 - var(--h, 0.08)) * 100%) 0 0 0 round 3px 3px 0 0);
+  transition: clip-path 420ms var(--ease-out);
+}
+.week-day b { font: 600 var(--fs-lg)/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.week-day small { color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs); white-space: nowrap; }
+@media (hover: hover) { .week-day:hover { background: var(--sunk); } }
+.week-day:active { transform: scale(0.97); }
+.week-day[aria-pressed="true"] { background: var(--surface); transform: translateY(-4px); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.week-day[aria-pressed="true"] small { color: var(--text); font-weight: 600; }
+.week-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.week-day.is-growing .risk-swatch { animation: kraj-grow 620ms var(--ease-out) backwards; animation-delay: var(--delay, 0ms); }
+@keyframes kraj-grow { from { clip-path: inset(100% 0 0 0 round 3px 3px 0 0); } }
+.week-note { margin: 0 0 var(--s-8); }
 
-.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--s-1); margin-bottom: var(--s-4); }
-.week-day { display: grid; grid-template-rows: auto 72px auto; justify-items: center; align-items: end; gap: var(--s-1); padding: var(--s-2) 2px; border-radius: var(--r-sm); }
-.week-day small { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
-.week-day i { display: block; width: 56%; align-self: end; border-radius: 3px 3px 0 0; transform-origin: bottom; }
-.week-day b { font: 600 var(--fs-body)/1 var(--font-display); font-variant-numeric: tabular-nums; }
-.week-day.is-worst { background: var(--sunk); }
-.week-day.is-worst small { color: var(--text); font-weight: 600; }
+/* --- погода: стрілка вітру — стрілка компаса, що довертається --- */
+.kraj-weather { margin: 0 0 var(--s-8); }
+.dial {
+  position: relative; display: inline-block; width: 32px; height: 32px; margin-right: var(--s-2); vertical-align: -4px;
+  border: 1px solid var(--line-strong); border-radius: 50%;
+}
+.dial::after { content: ""; position: absolute; left: 50%; top: 2px; width: 1px; height: 2px; background: var(--muted); }
+.dial-needle {
+  position: absolute; inset: 0; transform: rotate(var(--deg, 0deg));
+  transition: transform 900ms var(--ease-out);
+}
+.dial-needle::before {
+  content: ""; position: absolute; left: 50%; top: 5px; width: 0; height: 0; transform: translateX(-50%);
+  border: 5px solid transparent; border-bottom: 13px solid var(--text); border-top: 0;
+}
+.dial-needle::after { content: ""; position: absolute; left: calc(50% - 1px); top: 17px; width: 2px; height: 9px; border-radius: 1px; background: var(--line-strong); }
 
-.near-list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
-.near-list li {
-  display: grid; grid-template-columns: 14px 80px 56px minmax(0, 1fr); gap: var(--s-3); align-items: center;
-  padding: var(--s-3) var(--s-1); border-bottom: 1px solid var(--line); cursor: pointer; font-variant-numeric: tabular-nums;
+/* --- пожежі поруч: смуга відстаней 0–150 км, потім список --- */
+.near-strip { position: relative; margin: var(--s-6) 0 var(--s-2); height: 52px; }
+.near-strip-axis { position: absolute; left: 0; right: 0; top: 20px; height: 1px; background: var(--line-strong); }
+.near-strip-home { position: absolute; left: -5px; top: 15px; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.near-strip-pt { position: absolute; left: 0; right: 0; top: 15px; height: 11px; pointer-events: none; transform: translateX(calc(var(--v, 0) * 1%)); }
+.near-strip-pt .fire-dot { position: absolute; left: -5.5px; top: var(--y, 0); }
+.near-strip.is-in .near-strip-pt { animation: kraj-slide 700ms var(--ease-out) backwards; animation-delay: var(--delay, 0ms); }
+@keyframes kraj-slide { from { transform: translateX(0); opacity: 0; } }
+.near-strip-ticks { position: absolute; left: 0; right: 0; top: 34px; display: flex; justify-content: space-between; color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs); font-variant-numeric: tabular-nums; }
+
+.near-list { margin: var(--s-4) 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.near-list button {
+  display: grid; grid-template-columns: 14px 76px 44px minmax(0, 1fr); gap: var(--s-3); align-items: center;
+  width: 100%; min-height: 48px; padding: var(--s-2) var(--s-2); border: 0; border-bottom: 1px solid var(--line);
+  background: transparent; color: var(--text); font: inherit; font-size: var(--fs-ui); text-align: left; cursor: pointer;
+  font-variant-numeric: tabular-nums; transition: background-color var(--d-fast) ease;
+}
+@media (hover: hover) { .near-list button:hover { background: var(--sunk); } }
+.near-list button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.near-list .near-d { font: 600 var(--fs-lg)/1 var(--font-display); }
+.near-list .near-meta { color: var(--muted); font-size: var(--fs-sm); }
+
+/* --- що робити --- */
+.kraj-steps { margin: 0 0 var(--s-3); padding: 0; list-style: none; counter-reset: step; max-width: var(--measure); }
+.kraj-steps li { position: relative; padding: var(--s-3) 0 var(--s-3) var(--s-8); border-bottom: 1px solid var(--line); counter-increment: step; }
+.kraj-steps li::before {
+  content: counter(step); position: absolute; left: 0; top: var(--s-2);
+  font: 300 1.75rem/1 var(--font-display); font-variation-settings: "FLAR" 100; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.more-link { display: inline-flex; align-items: center; gap: var(--s-1); color: var(--accent); font-weight: 600; font-size: var(--fs-ui); text-decoration: none; }
+.more-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.kraj-block { margin-bottom: var(--s-8); }
+.kraj-block > h2 { margin: 0 0 var(--s-3); }
+.kraj-error { display: grid; justify-items: start; gap: var(--s-3); padding: var(--s-5) 0; color: var(--danger); font-size: var(--fs-ui); }
+
+/* скелет «Мого краю» — форма того, що прийде */
+.sk-score { width: 190px; height: 110px; margin-bottom: var(--s-6); }
+.sk-scale { max-width: 520px; height: 10px; margin-bottom: var(--s-8); }
+.sk-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--s-2); align-items: end; height: 96px; margin-bottom: var(--s-8); }
+.sk-week > span { height: 100%; }
+.sk-week > span:nth-child(2n) { height: 64%; }
+.sk-week > span:nth-child(3n) { height: 40%; }
+
+/* ================= Пожежі: рейтинг рядками ================= */
+.fires-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-5) var(--s-8); align-items: end; max-width: 1080px; }
+.fires-head h1 { margin: 0 0 var(--s-3); }
+.fires-head .lead { margin: 0; }
+.fires-legend { display: grid; gap: var(--s-1); margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs); }
+.fires-legend li { display: flex; align-items: center; gap: var(--s-2); white-space: nowrap; }
+
+.rank { margin: var(--s-8) 0 0; padding: 0; list-style: none; max-width: 1080px; border-top: 1px solid var(--text); }
+.rank-row {
+  display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; grid-template-areas: "n place count" "n bar bar" "n meta meta";
+  gap: var(--s-2) var(--s-5); padding: var(--s-5) var(--s-3) var(--s-5) 0; border-bottom: 1px solid var(--line);
+  color: var(--text); text-decoration: none;
   transition: background-color var(--d-fast) ease;
 }
-.near-list li:hover { background: var(--sunk); }
-.near-list .dot { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--fire-halo); }
-ol.steps { margin: 0; padding-left: var(--s-5); line-height: 1.6; max-width: var(--measure); }
-ol.steps li { margin-bottom: var(--s-2); }
+@media (hover: hover) {
+  .rank-row:hover { background: var(--surface); }
+  .rank-row:hover .rank-go { opacity: 1; transform: none; }
+}
+.rank-row:active { background: var(--sunk); }
+.rank-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rank-n { grid-area: n; font: 300 var(--fs-2xl)/1 var(--font-display); font-variation-settings: "FLAR" 100; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rank-place { grid-area: place; align-self: baseline; font: 600 var(--fs-xl)/1.2 var(--font-display); font-variation-settings: "FLAR" 60; text-wrap: balance; }
+.rank-count { grid-area: count; align-self: baseline; text-align: right; white-space: nowrap; }
+.rank-count b { font: 300 2.5rem/1 var(--font-display); font-variation-settings: "FLAR" 100, "VOLM" 40; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.rank-count small { display: block; color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs); }
+.rank-meta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-5); color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-sm); font-variant-numeric: tabular-nums; }
+.rank-go { display: inline-flex; align-items: center; gap: var(--s-1); margin-left: auto; color: var(--accent); font-weight: 600; opacity: 0; transform: translateX(-4px); transition: opacity var(--d-fast) ease, transform var(--d-fast) var(--ease-out); }
 
-/* ---------- Пожежі зараз: рейтинг рядками, не однакові картки ---------- */
-.cards { display: block; margin-top: var(--s-7); max-width: 1000px; border-top: 1px solid var(--line); }
-.card {
-  display: grid; grid-template-columns: 48px minmax(160px, 1.4fr) 120px minmax(0, 1.6fr); align-items: baseline; gap: var(--s-5);
-  padding: var(--s-4) var(--s-2); border-bottom: 1px solid var(--line); color: var(--text); text-decoration: none;
+/* склад пожежі: довжина — кількість точок відносно першої, сегменти — класи потужності */
+.heat { grid-area: bar; display: flex; gap: 1px; height: 10px; width: calc(var(--w, 1) * 100%); transform-origin: left; }
+.heat > i { display: block; flex: var(--n) 1 0px; min-width: 2px; box-shadow: inset 0 0 0 1px var(--fire-halo); }
+.heat > i:first-child { border-radius: 2px 0 0 2px; }
+.heat > i:last-child { border-radius: 0 2px 2px 0; }
+.heat > i[data-class="1"] { background: var(--fire-1); }
+.heat > i[data-class="2"] { background: var(--fire-2); }
+.heat > i[data-class="3"] { background: var(--fire-3); }
+.heat > i[data-class="4"] { background: var(--fire-4); }
+.rank.is-in .heat { animation: fires-heat 700ms var(--ease-out) backwards; animation-delay: var(--delay, 0ms); }
+@keyframes fires-heat { from { transform: scaleX(0); } }
+
+.sk-rank { display: grid; gap: var(--s-3); padding: var(--s-5) 0; border-bottom: 1px solid var(--line); }
+.sk-rank > span:nth-child(1) { width: 40%; height: 26px; }
+.sk-rank > span:nth-child(2) { height: 10px; }
+.sk-rank > span:nth-child(3) { width: 60%; height: 14px; }
+
+/* рядок, що перетікає в заголовок сторінки пожежі (DESIGN.md §6.1, ім'я fire-title — домовленість з гілкою D) */
+::view-transition-group(fire-title) { animation-duration: var(--d-panel); animation-timing-function: var(--ease-out); }
+
+/* ================= Поради ================= */
+.advice-head { max-width: 860px; }
+.advice-head h1 { max-width: 16ch; }
+
+/* екстрені номери: великими цифрами, головний — найбільший */
+.hotline { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0 var(--s-8); margin: var(--s-8) 0 var(--s-9); padding-top: var(--s-5); border-top: 1px solid var(--text); }
+.hotline a { color: var(--text); text-decoration: none; }
+.hotline-main { display: grid; align-content: start; gap: var(--s-3); padding: var(--s-2) 0; }
+.hotline-main b {
+  display: block; font: 300 clamp(6rem, 3rem + 12vw, 13rem)/0.78 var(--font-display);
+  font-variation-settings: "FLAR" 100, "VOLM" 80; letter-spacing: -0.06em; font-variant-numeric: tabular-nums;
+}
+.hotline-main > span:not(.btn) { font: 600 var(--fs-xl)/1.2 var(--font-display); max-width: 20ch; }
+.hotline-call { display: inline-flex; align-items: center; gap: var(--s-2); justify-self: start; margin-top: var(--s-2); }
+.hotline-rest { margin: 0; padding: 0; list-style: none; }
+.hotline-rest a {
+  display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: baseline; gap: var(--s-4);
+  min-height: 56px; padding: var(--s-3) 0; border-bottom: 1px solid var(--line);
   transition: background-color var(--d-fast) ease;
 }
-.card:hover { background: var(--surface); }
-.card-num { font: 300 var(--fs-xl)/1 var(--font-display); color: var(--muted); font-variant-numeric: tabular-nums; }
-.card-place { font: 600 var(--fs-lg)/1.25 var(--font-display); }
-.card-big { font: 300 2rem/1 var(--font-display); font-variation-settings: "FLAR" 100; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.card-big small { font: 400 var(--fs-xs) var(--font-body); color: var(--muted); letter-spacing: 0; }
-.card-row { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); color: var(--muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.hotline-rest b { font: 300 3rem/1 var(--font-display); font-variation-settings: "FLAR" 100; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.hotline-rest span { font-size: var(--fs-ui); line-height: var(--lh-ui); }
+@media (hover: hover) { .hotline-rest a:hover { background: var(--surface); } .hotline-main:hover .hotline-call { background: var(--accent-hover); } }
+.hotline a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.hotline-say { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-1) var(--s-5); margin-top: var(--s-6); padding: var(--s-4) 0 0; border-top: 1px solid var(--line); }
+.hotline-say h2 { margin: 0; font-size: var(--fs-lg); line-height: var(--lh-lg); }
+.hotline-say ol { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-5); margin: 0; padding: 0; list-style: none; counter-reset: say; font-size: var(--fs-ui); line-height: var(--lh-ui); }
+.hotline-say li { counter-increment: say; }
+.hotline-say li::before { content: counter(say) " "; color: var(--muted); font-variant-numeric: tabular-nums; }
 
+/* тіло: зміст ліворуч прилипає, текст праворуч */
+.advice-body { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: var(--s-9); align-items: start; }
+.advice-toc { position: sticky; top: var(--s-6); display: grid; gap: 2px; }
+.advice-toc button {
+  position: relative; display: flex; align-items: center; gap: var(--s-3); min-height: 40px; padding: 0 var(--s-3);
+  border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); font: 500 var(--fs-ui)/1.2 var(--font-body);
+  text-align: left; cursor: pointer; transition: color var(--d-fast) ease, background-color var(--d-fast) ease;
+}
+@media (hover: hover) { .advice-toc button:hover { color: var(--text); background: var(--sunk); } }
+.advice-toc button[aria-current="true"] { color: var(--text); font-weight: 600; }
+.advice-toc button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.toc-indicator {
+  position: absolute; left: 0; top: 0; width: 2px; height: 40px; border-radius: 1px; background: var(--accent);
+  transform: translateY(var(--y, 0)); transition: transform var(--d-base) var(--ease-out); pointer-events: none;
+}
+
+.advice-text { min-width: 0; max-width: 760px; }
+.tip { padding: 0 0 var(--s-8); margin: 0 0 var(--s-8); border-bottom: 1px solid var(--line); scroll-margin-top: var(--s-6); }
+.tip:last-child { border-bottom: 0; }
+.tip h2 { display: flex; align-items: center; gap: var(--s-3); margin: 0 0 var(--s-4); }
+.tip h2 .icon { width: 26px; height: 26px; color: var(--muted); }
+.tip h3 { margin: var(--s-6) 0 var(--s-2); font-size: var(--fs-lg); line-height: var(--lh-lg); }
+.tip p, .tip li { max-width: var(--measure); }
+.tip ul { margin: 0; padding: 0 0 0 var(--s-5); }
+.tip ul li { padding: var(--s-1) 0; }
+.tip ul li::marker { color: var(--muted); }
+.tip a { color: var(--accent); font-weight: 600; }
+.tip-lead { font-size: var(--fs-lg); line-height: var(--lh-lg); margin: 0 0 var(--s-4); }
+
+/* «Як підготуватись»: тривожна валізка — список, який можна відмічати */
+.kit { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0 var(--s-6); margin: 0; padding: 0; list-style: none; }
+.kit label { display: flex; align-items: center; gap: var(--s-3); min-height: 44px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.kit input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); flex: none; }
+.kit input:checked + span { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line-strong); }
+
+/* «Пожежа поруч»: схема «виходьте вбік від фронту» */
+.tip-danger { position: relative; padding-left: var(--s-6); }
+.tip-danger::before { content: ""; position: absolute; left: 0; top: 4px; bottom: var(--s-8); width: 3px; border-radius: 2px; background: var(--danger); }
+.escape { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: var(--s-6); align-items: center; margin: 0 0 var(--s-6); }
+.escape svg { width: 100%; height: auto; display: block; background: var(--sunk); border-radius: var(--r-md); }
+.escape figcaption { font-size: var(--fs-ui); line-height: var(--lh-ui); color: var(--muted); }
+.escape figcaption b { color: var(--text); }
+.escape .esc-wind { stroke: var(--muted); stroke-width: 1.5; fill: none; stroke-linecap: round; }
+.escape .esc-front { fill: var(--fire-2); stroke: var(--fire-halo); stroke-width: 1; }
+.escape .esc-burnt { fill: var(--sim-burned); opacity: 0.85; }
+.escape .esc-bad { stroke: var(--danger); stroke-width: 2; fill: none; stroke-dasharray: 3 4; }
+.escape .esc-path { stroke: var(--accent); stroke-width: 2.5; fill: none; stroke-linecap: round; }
+.escape .esc-you { fill: var(--surface); stroke: var(--text); stroke-width: 2; }
+.escape .esc-label { fill: var(--text); font: 600 11px var(--font-body); }
+.escape .esc-front-g { animation: esc-front 6s var(--ease-in-out) infinite alternate; }
+.escape .esc-path { stroke-dasharray: 120; animation: esc-draw 6s var(--ease-out) infinite; }
+@keyframes esc-front { from { transform: translateX(-14px); } to { transform: translateX(10px); } }
+@keyframes esc-draw { 0% { stroke-dashoffset: 120; } 35%, 100% { stroke-dashoffset: 0; } }
+
+/* «Спека»: ознаки — рядок міток, перша допомога — великі кроки */
+.signs { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+.signs li { padding: var(--s-1) var(--s-3); border: 1px solid var(--line-strong); border-radius: var(--r-pill); font-size: var(--fs-ui); line-height: var(--lh-ui); }
+.aid { margin: 0; padding: 0; list-style: none; counter-reset: aid; }
+.aid li { position: relative; padding: var(--s-3) 0 var(--s-3) var(--s-9); border-bottom: 1px solid var(--line); counter-increment: aid; }
+.aid li::before {
+  content: counter(aid); position: absolute; left: 0; top: var(--s-1);
+  font: 300 2.5rem/1 var(--font-display); font-variation-settings: "FLAR" 100; color: var(--muted); font-variant-numeric: tabular-nums;
+}
+
+.sources { margin-top: var(--s-6); padding-top: var(--s-5); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-sm); max-width: var(--measure); }
+.sources a { color: var(--accent); }
+
+/* ================= Телефон і планшет ================= */
+@media (max-width: 1000px) {
+  .advice-body { grid-template-columns: minmax(0, 1fr); gap: var(--s-5); }
+  .advice-toc {
+    position: sticky; top: 0; z-index: 3; display: flex; gap: var(--s-1); overflow-x: auto; scrollbar-width: none;
+    margin: 0 calc(-1 * var(--gutter)); padding: var(--s-2) var(--gutter); background: var(--bg); border-bottom: 1px solid var(--line);
+  }
+  .advice-toc::-webkit-scrollbar { display: none; }
+  .advice-toc button { flex: none; min-height: 44px; border: 1px solid var(--line); border-radius: var(--r-pill); }
+  .advice-toc button[aria-current="true"] { background: var(--text); border-color: var(--text); color: var(--surface); }
+  .advice-toc button .icon { display: none; }
+  .toc-indicator { display: none; }
+  .tip { scroll-margin-top: 76px; }
+}
 @media (max-width: 800px) {
-  .card { grid-template-columns: 32px minmax(0, 1fr) auto; gap: var(--s-1) var(--s-3); }
-  .card .card-row { grid-column: 2 / -1; }
+  .advice-toc { top: var(--topbar-h); }
+  .hotline { grid-template-columns: minmax(0, 1fr); }
+  .hotline-say { grid-template-columns: minmax(0, 1fr); }
+  .hotline-say ol { display: grid; }
+  .hotline-say p { grid-column: 1 !important; }
+  .escape { grid-template-columns: minmax(0, 1fr); }
+  .fires-head { grid-template-columns: minmax(0, 1fr); }
+  .fires-legend { grid-template-columns: repeat(2, auto); justify-content: start; gap: var(--s-1) var(--s-5); }
+  .rank-row { grid-template-columns: 32px minmax(0, 1fr) auto; gap: var(--s-2) var(--s-3); padding-right: 0; }
+  .rank-n { font-size: var(--fs-xl); }
+  .rank-place { font-size: var(--fs-lg); }
+  .rank-count b { font-size: 1.875rem; }
+  .rank-go { display: none; }
   .week { gap: 2px; }
-  .near-list li { grid-template-columns: 14px 70px 48px minmax(0, 1fr); font-size: var(--fs-sm); }
+  .week-day { grid-template-rows: 80px auto auto; }
+  .week-bar { height: 80px; }
+  .week-day b { font-size: var(--fs-body); }
+  .near-list button { grid-template-columns: 14px 64px 40px minmax(0, 1fr); gap: var(--s-2); font-size: var(--fs-sm); }
+  .kraj-search { margin-bottom: var(--s-6); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scale-marker, .dial-needle, .week-day { transition: none; }
+  .escape .esc-front-g, .escape .esc-path { animation: none; stroke-dasharray: none; }
 }
