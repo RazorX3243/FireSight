@@ -4,19 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FireSight — що робити при пожежі і спеці</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Commissioner:FLAR,VOLM,wght@0..100,0..100,300..700&family=Golos+Text:wght@400..700&display=swap">
+  <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="advice.css">
 </head>
 <body class="advice-body">
+  <!-- Тимчасово окрема сторінка: гілка C перетворить її на маршрут #advice в index.html. -->
   <header class="topbar">
-    <a class="brand brand-link" href="index.html">
-      <span class="logo">🔥</span>
-      <span class="title">FireSight</span>
-      <span class="subtitle">моніторинг і прогноз лісових пожеж</span>
+    <a class="brand" href="index.html" aria-label="FireSight, на головну карту">
+      <svg class="brand-mark" viewBox="0 0 22 22" aria-hidden="true">
+        <rect x="0" y="0" width="6" height="6"/><rect x="8" y="0" width="6" height="6"/><rect x="16" y="0" width="6" height="6"/>
+        <rect x="0" y="8" width="6" height="6"/><rect class="px-hot" x="8" y="8" width="6" height="6"/><rect x="16" y="8" width="6" height="6"/>
+        <rect x="0" y="16" width="6" height="6"/><rect x="8" y="16" width="6" height="6"/><rect x="16" y="16" width="6" height="6"/>
+      </svg>
+      <span class="brand-name">FireSight</span>
     </a>
-    <nav class="topnav">
-      <a class="nav-link" href="index.html">Карта</a>
-      <a class="nav-link is-active" href="advice.html" aria-current="page">Поради</a>
+    <nav class="nav-pages" aria-label="Сторінки">
+      <a href="index.html#">Карта</a>
+      <a href="index.html#kraj">Мій край</a>
+      <a href="index.html#fires">Пожежі</a>
+      <a href="index.html#history">Історія</a>
+      <a href="advice.html" aria-current="page">Поради</a>
     </nav>
   </header>
 

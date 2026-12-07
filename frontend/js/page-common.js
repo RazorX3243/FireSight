@@ -1,57 +1,33 @@
-// Сторінки сайту: Карта (головна) · Мій край · Пожежі · Історія.
-// Без фреймворків: адреса після # каже, яку сторінку показати, напр. #kraj/50.45,30.52 або #fire/h/camp-fire-2018.
-// Головна карта лишається жити під сторінками, тож повернення на «Карту» миттєве.
+// Спільне для сторінок: маленька карта, відстані, точки пожеж, клітинки симуляції,
+// дані, потрібні кільком сторінкам (найбільші пожежі зараз, великі пожежі минулого).
+// Файл основи: гілки його не змінюють, а пишуть координатору (DESIGN.md §8).
 
-const PAGE_LINKS = [
-  { key: "map", label: "Карта" },
-  { key: "kraj", label: "Мій край" },
-  { key: "fires", label: "Пожежі" },
-  { key: "history", label: "Історія" },
-];
-const pageHandlers = {}; // key → function(params), реєструють модулі сторінок
+let firesTop = null;      // найбільші пожежі зараз (групи точок)
+let historyList = null;   // великі пожежі минулого
 
-const pagesRoot = document.createElement("div");
-pagesRoot.id = "pages";
-pagesRoot.hidden = true;
-document.body.appendChild(pagesRoot);
+async function getHistoryList() {
+  if (!historyList) historyList = await fetchHistoricalFires();
+  return historyList;
+}
 
-const pagesNav = document.createElement("nav");
-pagesNav.className = "nav-pages";
-pagesNav.setAttribute("aria-label", "Сторінки");
-pagesNav.innerHTML = PAGE_LINKS.map((p) => `<a href="#${p.key === "map" ? "" : p.key}" data-page="${p.key}">${p.label}</a>`).join("");
-document.querySelector(".brand").after(pagesNav);
-
-function registerPage(key, handler) { pageHandlers[key] = handler; }
-
-// Порожній контейнер сторінки (створюється один раз).
-function pageSection(key) {
-  let el = document.getElementById(`page-${key}`);
-  if (!el) {
-    el = document.createElement("section");
-    el.id = `page-${key}`;
-    el.className = "page";
-    pagesRoot.appendChild(el);
+async function getTopFires() {
+  await whenFiresReady();
+  if (!firesTop) {
+    firesTop = fireLayer._multiClusters.slice().sort((a, b) => b.count - a.count).slice(0, 9);
+    // Регіон підписуємо за часовим поясом з /api/weather (зворотного геокодування в нас немає).
+    await Promise.all(firesTop.map(async (c) => {
+      try { c.weather = await getJson(`/api/weather?lat=${c.lat.toFixed(4)}&lon=${c.lon.toFixed(4)}`); } catch { c.weather = null; }
+      c.region = regionFromTimezone(c.weather?.timezone) || `${c.lat.toFixed(2)}°, ${c.lon.toFixed(2)}°`;
+    }));
   }
-  return el;
+  return firesTop;
 }
 
-function goToPage(hash) { location.hash = hash; }
-
-function routePage() {
-  const [key = "", ...params] = decodeURIComponent(location.hash.slice(1)).split("/");
-  const page = pageHandlers[key] ? key : "map";
-  const navKey = page === "fire" ? (params[0] === "h" ? "history" : "fires") : page;
-  pagesNav.querySelectorAll("a").forEach((a) => a.classList.toggle("active", a.dataset.page === navKey));
-  document.body.dataset.page = page;
-  pagesRoot.hidden = page === "map";
-  pagesRoot.querySelectorAll(".page").forEach((s) => { s.hidden = s.id !== `page-${page}`; });
-  if (page === "map") { setTimeout(() => map.invalidateSize(), 50); return; }
-  pagesRoot.scrollTop = 0;
-  pageHandlers[page](params);
+function clusterTimes(c) {
+  const t = c.members.map((i) => fireLayer._rows[i][fireLayer._field.time]);
+  return { first: Math.min(...t), last: Math.max(...t) };
 }
-window.addEventListener("hashchange", routePage);
 
-// ---------- спільне для сторінок ----------
 
 // Окрема маленька карта для сторінки: супутник типово, перемикач підкладок як на головній.
 function makePageMap(el, options = {}) {
@@ -86,7 +62,7 @@ function bearingDeg(lat1, lon1, lat2, lon2) {
 function firePointMarker(fire, renderer) {
   const cls = FRP_CLASSES[frpClass(fire.frp)];
   return L.circleMarker([fire.lat, fire.lon], {
-    renderer, radius: 4.5, color: "rgba(0,0,0,.6)", weight: 0.8, fillColor: cls.color, fillOpacity: 1,
+    renderer, radius: 4.5, color: FS.color("fire-halo"), weight: 1, fillColor: cls.color, fillOpacity: 1,
   }).bindPopup(firePopupHtml(fire, firesInfo?.source_name ?? "NASA FIRMS"), { className: "dark-popup", maxWidth: 300 });
 }
 
@@ -107,9 +83,9 @@ function simCellsLayer(sim, upToHour, renderer) {
     if (h > upToHour) continue;
     const dLon = half / (111320 * Math.max(0.05, Math.cos((la * Math.PI) / 180)));
     const t = h / Math.max(1, sim.hours);
-    const color = t < 0.33 ? "#7a1408" : t < 0.66 ? "#e0401a" : "#ffb02e";
+    const color = FS.color(t < 0.33 ? "sim-burned" : t < 0.66 ? "sim-burning" : "fire-3");
     L.rectangle([[la - dLat, lo - dLon], [la + dLat, lo + dLon]], {
-      renderer, stroke: false, fillColor: upToHour - h < 2 ? "#ffd84a" : color, fillOpacity: 0.75, interactive: false,
+      renderer, stroke: false, fillColor: upToHour - h < 2 ? FS.color("sim-new") : color, fillOpacity: 0.75, interactive: false,
     }).addTo(g);
   }
   return g;

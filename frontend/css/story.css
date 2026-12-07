@@ -1,0 +1,80 @@
+/* «Історія» і «Пожежа зсередини»: оповідь скролом, 3D. Власник — гілка D (yehor/design-story).
+   Шрами історії — колір згарища (--scar), не вогню. Палітра етапів — --story-* у base.css. */
+
+/* ---------- Історія: список ---------- */
+.card.hist { grid-template-columns: 64px minmax(220px, 1.4fr) minmax(0, 1fr); align-items: center; }
+.hist-svg { width: 64px; height: 64px; }
+.hist-area { fill: var(--scar); fill-opacity: 0.85; }
+.hist-kyiv { fill: none; stroke: var(--text); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.card-year, .card-country { display: block; color: var(--muted); font-size: var(--fs-xs); }
+.card-title { display: block; margin-top: 2px; font: 600 var(--fs-lg)/1.25 var(--font-display); }
+
+/* ---------- Історія на карті: легенда і вікно ---------- */
+.history-legend {
+  width: 272px; padding: var(--s-3) var(--s-4);
+  background: var(--surface); color: var(--text); border-radius: var(--r-md); box-shadow: var(--shadow-float);
+  font-size: var(--fs-xs);
+}
+.history-legend-title { margin-bottom: var(--s-2); font: 600 var(--fs-sm)/1.2 var(--font-display); }
+.history-legend-source { color: var(--muted); font-weight: 400; cursor: help; }
+.history-chips { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.history-chip {
+  min-height: 26px; padding: 0 var(--s-2); border: 1px solid var(--line-strong); border-radius: var(--r-pill);
+  background: none; color: var(--text); font: 500 var(--fs-xs)/1 var(--font-body); font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.history-chip:hover { background: var(--sunk); }
+.history-chip.is-selected { background: var(--scar); border-color: var(--scar); color: var(--on-ink); }
+.history-sizes { display: flex; align-items: center; gap: var(--s-3); margin: var(--s-2) 0; color: var(--muted); }
+.history-size { display: inline-flex; align-items: center; gap: var(--s-1); white-space: nowrap; }
+.history-size i { display: inline-block; border-radius: 50%; background: var(--scar-soft); border: 1.5px solid var(--scar); }
+.history-legend-count { font-size: var(--fs-xs); }
+
+.history-popup-wrap .leaflet-popup-content { margin: var(--s-4) var(--s-5); font-size: var(--fs-sm); line-height: 1.4; }
+.history-popup-year { color: var(--muted); font-size: var(--fs-xs); }
+.history-popup-name { margin-top: 2px; font: 600 var(--fs-lg)/1.2 var(--font-display); }
+.history-popup-country { margin-bottom: var(--s-3); color: var(--muted); font-size: var(--fs-xs); }
+.history-popup-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: var(--s-2); margin-bottom: var(--s-2); }
+.history-popup-grid .value { font: 600 var(--fs-body)/1.2 var(--font-display); font-variant-numeric: tabular-nums; }
+.history-popup-sub { margin-top: 2px; color: var(--muted); font-size: var(--fs-xs); }
+.history-popup-row .label { display: block; color: var(--muted); font-size: var(--fs-xs); }
+.history-popup-summary { margin: var(--s-2) 0 0; }
+.history-popup-foot { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-3); }
+.history-zoom-btn {
+  min-height: 32px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-pill);
+  background: var(--accent); color: var(--on-accent); font: 600 var(--fs-xs)/1 var(--font-body); white-space: nowrap; cursor: pointer;
+}
+.history-zoom-btn:hover { background: var(--accent-hover); }
+.history-popup-stub { color: var(--muted); font-size: 10px; line-height: 1.2; }
+
+/* ---------- Пожежа зсередини: розділи ---------- */
+.chapter {
+  min-height: 46vh; margin: var(--s-5) 0; padding: var(--s-6) 0 var(--s-6) var(--s-5);
+  border-left: 1px solid var(--line); opacity: 0.45;
+  transition: opacity var(--d-panel) ease, border-color var(--d-panel) ease;
+}
+.chapter.is-active { opacity: 1; border-left-color: var(--text); }
+.chapter h2 { margin: 0 0 var(--s-3); }
+.chapter p { max-width: var(--measure); }
+.chapter-num { margin-bottom: var(--s-2); color: var(--muted); font: 300 var(--fs-xl)/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.chapter-end { height: 40vh; }
+
+.sim-mini { display: flex; align-items: center; gap: var(--s-3); margin: var(--s-3) 0; }
+.sim-mini input { flex: 1; accent-color: var(--accent); }
+.sim-mini-play {
+  display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none;
+  border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); cursor: pointer;
+}
+.sim-mini b { min-width: 56px; text-align: right; font: 600 var(--fs-lg)/1 var(--font-display); font-variant-numeric: tabular-nums; }
+
+.wind-big { position: relative; }
+.wind-big span {
+  position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; display: grid; place-items: center;
+  font-size: 44px; color: var(--on-ink); text-shadow: 0 2px 8px oklch(22% 0.04 30 / 0.8); transform-origin: 50% 50%;
+}
+
+@media (max-width: 800px) {
+  .card.hist { grid-template-columns: 56px minmax(0, 1fr); }
+  .card.hist .hist-svg { grid-row: span 2; }
+  .card.hist .card-row { grid-column: 2; }
+  .chapter { min-height: 30vh; }
+}

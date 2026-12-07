@@ -1,0 +1,509 @@
+/* FireSight · основа дизайну «Бачити тепло». Усі токени — тут і лише тут (DESIGN.md).
+   Файл основи: гілки етапу 2 його не змінюють, а пишуть координатору.
+   Правило: світиться лише вогонь. Інтерфейс матовий, кольори з SWIR-знімка. */
+
+/* ================= 1. Токени ================= */
+:root {
+  color-scheme: light;
+
+  /* інтерфейс: «Хибний колір» */
+  --bg: oklch(93.5% 0.022 335);
+  --surface: oklch(97.8% 0.009 335);
+  --sunk: oklch(90% 0.028 335);
+  --line: oklch(82% 0.032 330);
+  --line-strong: oklch(60% 0.040 325);
+  --text: oklch(24% 0.050 320);
+  --muted: oklch(46% 0.045 322);
+  --ink: oklch(24% 0.050 320);
+  --ink-2: oklch(30% 0.050 320);
+  --on-ink: oklch(95% 0.015 335);
+  --on-ink-muted: oklch(76% 0.030 330);
+  --accent: oklch(47% 0.130 150);
+  --accent-hover: oklch(42% 0.120 150);
+  --accent-soft: oklch(90% 0.050 150);
+  --on-accent: oklch(98% 0.020 150);
+  --accent-on-ink: oklch(80% 0.140 150);
+  --danger: oklch(48% 0.160 20);
+  --success: oklch(45% 0.120 150);
+  --map-bg: oklch(86% 0.030 335);
+
+  /* потужність пожеж: «чорне тіло» — що гарячіше, то світліше */
+  --fire-1: oklch(60% 0.20 33);
+  --fire-2: oklch(70% 0.19 50);
+  --fire-3: oklch(82% 0.16 75);
+  --fire-4: oklch(95% 0.09 100);
+  --fire-halo: oklch(22% 0.04 30);
+  --fire-ramp: linear-gradient(in oklch to right, var(--fire-1), var(--fire-2), var(--fire-3), var(--fire-4));
+
+  /* симуляція: щойно спалахнуло → горить → згоріло (холоне) */
+  --sim-new: var(--fire-4);
+  --sim-burning: var(--fire-2);
+  --sim-burned: oklch(32% 0.07 30);
+
+  /* ризик: 5 рівнів, темніє зі зростанням (+ штриховка і цифра) */
+  --risk-1: oklch(88% 0.075 135);
+  --risk-2: oklch(76% 0.085 112);
+  --risk-3: oklch(63% 0.075 85);
+  --risk-4: oklch(49% 0.070 45);
+  --risk-5: oklch(35% 0.075 355);
+  --risk-hatch-dark: oklch(24% 0.05 320 / 0.42);
+  --risk-hatch-light: oklch(97% 0.01 335 / 0.5);
+
+  /* історія: шрами — колір згарища, не вогню */
+  --scar: oklch(35% 0.075 355);
+  --scar-soft: oklch(35% 0.075 355 / 0.22);
+
+  /* оповідь «Пожежа зсередини» */
+  --story-alive-sky: oklch(90% 0.035 160);
+  --story-alive-ground: oklch(42% 0.08 150);
+  --story-alive-light: oklch(96% 0.05 105);
+  --story-drought-sky: oklch(90% 0.045 90);
+  --story-drought-ground: oklch(64% 0.075 85);
+  --story-drought-light: oklch(94% 0.09 85);
+  --story-fire-sky: oklch(32% 0.05 30);
+  --story-fire-ground: oklch(22% 0.03 30);
+  --story-fire-light: oklch(82% 0.16 65);
+  --story-ash-sky: oklch(74% 0.008 70);
+  --story-ash-ground: oklch(42% 0.006 70);
+  --story-ash-light: oklch(88% 0.01 80);
+  --story-regrow-sky: oklch(93% 0.03 175);
+  --story-regrow-ground: oklch(40% 0.035 60);
+  --story-regrow-light: oklch(76% 0.15 135);
+
+  /* шрифти */
+  --font-display: "Commissioner", "Golos Text", system-ui, sans-serif;
+  --font-body: "Golos Text", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fs-xs: 0.75rem;   --lh-xs: 1rem;
+  --fs-sm: 0.8125rem; --lh-sm: 1.125rem;
+  --fs-ui: 0.875rem;  --lh-ui: 1.25rem;
+  --fs-body: 1rem;    --lh-body: 1.5rem;
+  --fs-lg: 1.1875rem; --lh-lg: 1.625rem;
+  --fs-xl: 1.5rem;    --lh-xl: 1.875rem;
+  --fs-2xl: clamp(1.875rem, 1.2rem + 2.4vw, 2.75rem);
+  --fs-display: clamp(2.75rem, 1rem + 7vw, 7rem);
+
+  /* відступи (кратні 4) і сітка */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px;
+  --s-6: 24px; --s-7: 32px; --s-8: 48px; --s-9: 64px; --s-10: 96px;
+  --measure: 64ch;
+  --page-max: 1240px;
+  --gutter: clamp(16px, 4vw, 48px);
+  --sidebar-w: 384px;
+  --topbar-h: 56px;
+
+  /* форма і глибина */
+  --r-sm: 4px;
+  --r-md: 10px;
+  --r-pill: 999px;
+  --shadow-float: 0 1px 0 oklch(24% 0.05 320 / 0.06), 0 10px 28px -6px oklch(24% 0.05 320 / 0.22);
+
+  /* рух */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --d-press: 120ms;
+  --d-fast: 180ms;
+  --d-base: 240ms;
+  --d-panel: 320ms;
+  --d-scene: 900ms;
+}
+
+/* ================= 2. Основа ================= */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html {
+  -webkit-text-size-adjust: 100%;
+  scrollbar-color: var(--line-strong) transparent;
+}
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 var(--fs-body)/var(--lh-body) var(--font-body);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: var(--accent); color: var(--on-accent); }
+img, svg, canvas, video { display: block; max-width: 100%; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: var(--accent); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+[hidden] { display: none !important; }
+
+:focus { outline: none; }
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+.topbar :focus-visible { outline-color: var(--accent-on-ink); }
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: var(--text);
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  min-width: 0;
+  margin: 0;
+}
+h1 { font-size: var(--fs-2xl); line-height: 1.06; letter-spacing: -0.02em; font-variation-settings: "FLAR" 60, "VOLM" 20; }
+h2 { font-size: var(--fs-xl); line-height: var(--lh-xl); letter-spacing: -0.01em; font-variation-settings: "FLAR" 40; }
+h3 { font-size: var(--fs-lg); line-height: var(--lh-lg); font-variation-settings: "FLAR" 30; }
+p { margin: 0 0 var(--s-3); }
+.lead { font-size: var(--fs-lg); line-height: var(--lh-lg); max-width: var(--measure); color: var(--text); text-wrap: pretty; }
+.muted { color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-sm); margin: 0; }
+.small { font-size: var(--fs-xs); line-height: var(--lh-xs); }
+.error, .bad { color: var(--danger); }
+.num, .tnum { font-variant-numeric: tabular-nums lining-nums; }
+.display-num {
+  font-family: var(--font-display);
+  font-weight: 300;
+  font-variation-settings: "FLAR" 100, "VOLM" 60;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.035em;
+  line-height: 0.9;
+}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.icon { width: 20px; height: 20px; flex: none; }
+.icon-sm { width: 16px; height: 16px; }
+
+/* ================= 3. Компоненти ================= */
+
+/* кнопки: головна — таблетка акценту; тиха — межа; іконка — 40×40 */
+.btn, .btn-quiet, .btn-icon {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2);
+  min-height: 40px;
+  padding: 0 var(--s-5);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  font: 600 var(--fs-ui)/1 var(--font-body);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) ease, border-color var(--d-fast) ease, color var(--d-fast) ease;
+}
+.btn { background: var(--accent); color: var(--on-accent); }
+.btn-quiet { background: transparent; color: var(--text); border-color: var(--line-strong); font-weight: 500; }
+.btn-icon { width: 40px; padding: 0; background: var(--surface); color: var(--text); border-color: var(--line); }
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover { background: var(--accent-hover); }
+  .btn-quiet:hover, .btn-icon:hover { background: var(--sunk); border-color: var(--text); }
+}
+.btn:active, .btn-quiet:active, .btn-icon:active { transform: scale(0.97); }
+.btn:disabled, .btn-quiet:disabled, .btn-icon:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+.btn.is-loading { pointer-events: none; color: transparent; position: relative; }
+.btn.is-loading::after {
+  content: ""; position: absolute; inset: auto 18% 50% 18%; height: 2px; border-radius: 2px;
+  background: var(--on-accent); transform-origin: left; animation: fs-load-bar 0.9s var(--ease-in-out) infinite;
+}
+@media (pointer: coarse) { .btn, .btn-quiet { min-height: 44px; } .btn-icon { width: 44px; min-height: 44px; } }
+
+/* сегменти: період, години, дні */
+.seg {
+  display: flex; gap: 2px; padding: 2px;
+  background: var(--sunk); border-radius: var(--r-pill);
+}
+.seg > button {
+  flex: 1; min-height: 32px; padding: 0 var(--s-3);
+  border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted);
+  font: 500 var(--fs-sm)/1 var(--font-body); font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap;
+  transition: background-color var(--d-fast) ease, color var(--d-fast) ease, transform var(--d-press) var(--ease-out);
+}
+.seg > button:hover { color: var(--text); }
+.seg > button:active { transform: scale(0.97); }
+.seg > button[aria-pressed="true"], .seg > button.active, .seg > button.is-selected { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px oklch(24% 0.05 320 / 0.14); }
+
+/* поля вводу */
+.field {
+  width: 100%; min-height: 40px; padding: 0 var(--s-4);
+  border: 1px solid var(--line-strong); border-radius: var(--r-pill);
+  background: var(--surface); color: var(--text); font-size: var(--fs-ui);
+  transition: border-color var(--d-fast) ease, box-shadow var(--d-fast) ease;
+}
+.field::placeholder { color: var(--muted); opacity: 1; }
+.field:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.field[aria-invalid="true"] { border-color: var(--danger); }
+
+/* мітки-фільтри */
+.chip {
+  display: inline-flex; align-items: center; gap: var(--s-1); min-height: 28px; padding: 0 var(--s-3);
+  border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: transparent; color: var(--text);
+  font: 500 var(--fs-sm)/1 var(--font-body); cursor: pointer;
+  transition: background-color var(--d-fast) ease, color var(--d-fast) ease, transform var(--d-press) var(--ease-out);
+}
+.chip:active { transform: scale(0.97); }
+.chip[aria-pressed="true"], .chip.is-selected { background: var(--text); border-color: var(--text); color: var(--surface); }
+
+/* розділ бічної колонки і панель на карті */
+.panel { padding: var(--s-5) var(--s-6) var(--s-6); border-bottom: 1px solid var(--line); }
+.panel h2 { font-size: var(--fs-lg); line-height: var(--lh-lg); margin: 0 0 var(--s-3); }
+.float {
+  background: var(--surface); color: var(--text);
+  border-radius: var(--r-md); box-shadow: var(--shadow-float);
+  font-size: var(--fs-sm); line-height: var(--lh-sm);
+}
+
+/* зразок рівня ризику: колір + штриховка + цифра поруч (DESIGN.md §2.3) */
+.risk-swatch {
+  --sw: var(--risk-1);
+  display: inline-block; width: 28px; height: 14px; flex: none; border-radius: var(--r-sm);
+  background-color: var(--sw);
+  box-shadow: inset 0 0 0 1px oklch(24% 0.05 320 / 0.18);
+}
+.risk-swatch[data-level="1"] { --sw: var(--risk-1); }
+.risk-swatch[data-level="2"] { --sw: var(--risk-2); background-image: radial-gradient(var(--risk-hatch-dark) 0.9px, transparent 1.3px); background-size: 5px 5px; }
+.risk-swatch[data-level="3"] { --sw: var(--risk-3); background-image: repeating-linear-gradient(45deg, var(--risk-hatch-dark) 0 1.2px, transparent 1.2px 5px); }
+.risk-swatch[data-level="4"] { --sw: var(--risk-4); background-image: repeating-linear-gradient(45deg, var(--risk-hatch-light) 0 1.2px, transparent 1.2px 5px), repeating-linear-gradient(-45deg, var(--risk-hatch-light) 0 1.2px, transparent 1.2px 5px); }
+.risk-swatch[data-level="5"] { --sw: var(--risk-5); background-image: repeating-linear-gradient(45deg, var(--risk-hatch-light) 0 2px, transparent 2px 4px); }
+
+/* зразок класу потужності: точка з облямівкою, як на карті */
+.fire-dot {
+  display: inline-block; width: 10px; height: 10px; flex: none; border-radius: 50%;
+  background: var(--fire-1); box-shadow: 0 0 0 1.5px var(--fire-halo);
+}
+.fire-dot[data-class="2"] { background: var(--fire-2); }
+.fire-dot[data-class="3"] { background: var(--fire-3); }
+.fire-dot[data-class="4"] { background: var(--fire-4); }
+
+/* завантаження: форма того, що прийде, і скан-лінія по ній (без спінерів) */
+.skeleton {
+  position: relative; overflow: hidden; border-radius: var(--r-sm);
+  background: var(--sunk); color: transparent; min-height: 1em;
+}
+.skeleton::after {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 40%;
+  background: linear-gradient(90deg, transparent, oklch(100% 0 0 / 0.55), transparent);
+  transform: translateX(-100%);
+  animation: fs-skeleton 1.3s var(--ease-in-out) infinite;
+}
+.loading-line {
+  position: relative; height: 2px; overflow: hidden; border-radius: 2px; background: var(--sunk); margin: var(--s-3) 0;
+}
+.loading-line::after {
+  content: ""; position: absolute; inset: 0; background: var(--accent); transform-origin: left;
+  animation: fs-load-bar 1.1s var(--ease-in-out) infinite;
+}
+
+/* порожній стан: що тут буде і одна дія */
+.empty-state {
+  display: grid; justify-items: start; gap: var(--s-3);
+  padding: var(--s-6) 0; color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-sm);
+}
+.empty-state::before {
+  content: ""; width: 72px; height: 1px; background: var(--line-strong);
+  box-shadow: 18px -6px 0 -0.5px var(--line), 40px -3px 0 -0.5px var(--line);
+}
+.empty-state b { color: var(--text); font-size: var(--fs-ui); font-weight: 600; }
+
+/* позначка «демо-дані»: чесно, але тихо */
+.note-demo {
+  display: inline-flex; align-items: center; gap: var(--s-1); padding: 1px var(--s-2);
+  border: 1px dashed var(--line-strong); border-radius: var(--r-sm);
+  color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs); white-space: nowrap;
+}
+
+/* випадний список результатів пошуку (шапка і «Мій край») */
+.search-results {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 1200;
+  margin: 0; padding: var(--s-1); list-style: none;
+  background: var(--surface); color: var(--text);
+  border-radius: var(--r-md); box-shadow: var(--shadow-float);
+  transform-origin: top center;
+  animation: fs-pop-in var(--d-fast) var(--ease-out);
+}
+.search-results li {
+  padding: var(--s-2) var(--s-3); border-radius: var(--r-sm);
+  font-size: var(--fs-sm); line-height: var(--lh-sm); cursor: pointer;
+}
+.search-results li:hover, .search-results li[aria-selected="true"] { background: var(--sunk); }
+.search-results li.empty { color: var(--muted); cursor: default; padding: var(--s-2) var(--s-3); display: block; }
+
+/* ================= 4. Шапка і навігація ================= */
+.topbar {
+  position: relative; z-index: 1000;
+  display: flex; align-items: center; gap: var(--s-6);
+  height: var(--topbar-h); padding: 0 var(--s-5);
+  background: var(--ink); color: var(--on-ink);
+  view-transition-name: topbar;
+}
+.brand {
+  display: inline-flex; align-items: center; gap: var(--s-2);
+  color: var(--on-ink); text-decoration: none; white-space: nowrap; flex: none;
+}
+.brand-mark { width: 22px; height: 22px; }
+.brand-mark rect { fill: oklch(95% 0.015 335 / 0.16); }
+.brand-mark .px-hot { fill: var(--fire-3); }
+.brand-name {
+  font-family: var(--font-display); font-size: 1.25rem; font-weight: 650;
+  font-variation-settings: "FLAR" 100, "VOLM" 40; letter-spacing: -0.015em;
+}
+
+.nav-pages {
+  position: relative; display: flex; align-items: stretch; gap: var(--s-1);
+  height: 100%; overflow-x: auto; scrollbar-width: none;
+}
+.nav-pages::-webkit-scrollbar { display: none; }
+.nav-pages a {
+  display: inline-flex; align-items: center; padding: 0 var(--s-3);
+  color: var(--on-ink-muted); text-decoration: none; white-space: nowrap;
+  font: 500 var(--fs-ui)/1 var(--font-body);
+  transition: color var(--d-fast) ease;
+}
+.nav-pages a:hover { color: var(--on-ink); }
+.nav-pages a[aria-current="page"] { color: var(--on-ink); }
+.nav-indicator {
+  position: absolute; left: 0; bottom: 0; width: 100px; height: 2px;
+  background: var(--accent-on-ink); transform-origin: left; pointer-events: none;
+  transition: transform var(--d-panel) var(--ease-in-out), opacity var(--d-fast) ease;
+}
+
+.status {
+  display: inline-grid; place-items: center; width: 32px; height: 32px; flex: none;
+  color: var(--on-ink-muted); border-radius: var(--r-pill);
+}
+.status .icon { width: 18px; height: 18px; }
+.status.ok { color: var(--accent-on-ink); }
+.status.bad { color: var(--fire-2); }
+
+/* ================= 5. Сторінки поверх карти ================= */
+#pages {
+  position: fixed; inset: var(--topbar-h) 0 0 0; z-index: 999;
+  overflow-y: auto; overscroll-behavior: contain;
+  background: var(--bg); color: var(--text);
+  view-transition-name: page;
+}
+.page-wrap { width: min(100%, var(--page-max)); margin: 0 auto; padding: var(--s-8) var(--gutter) var(--s-10); }
+#pages h1 { margin-bottom: var(--s-4); max-width: 18ch; }
+.back {
+  display: inline-flex; align-items: center; gap: var(--s-2); margin-bottom: var(--s-5);
+  color: var(--muted); text-decoration: none; font-size: var(--fs-ui); font-weight: 500;
+}
+.back:hover { color: var(--text); }
+
+/* розворот: текст ліворуч, карта праворуч (прилипає). «Мій край» і «Пожежа зсередини» */
+.split { display: grid; grid-template-columns: minmax(400px, 44%) minmax(0, 1fr); min-height: 100%; }
+.split-text { position: relative; padding: var(--s-8) var(--s-8) var(--s-10) max(var(--gutter), 4vw); min-width: 0; }
+.split-map { position: sticky; top: 0; height: calc(100dvh - var(--topbar-h)); border-left: 1px solid var(--line); }
+.page-map { position: absolute; inset: 0; background: var(--map-bg); }
+
+/* факти: число велике, підпис малий; без плашок */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--s-5); margin: var(--s-5) 0; }
+.facts > div { min-width: 0; }
+.facts span { display: block; color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs); }
+.facts b {
+  display: block; margin: 2px 0; white-space: nowrap;
+  font: 300 2.25rem/1 var(--font-display); font-variation-settings: "FLAR" 100, "VOLM" 40;
+  letter-spacing: -0.025em; font-variant-numeric: tabular-nums;
+}
+.facts .wind-arrow { display: inline-block; margin-right: var(--s-1); }
+.row-btns { display: flex; flex-wrap: wrap; gap: var(--s-3); margin-top: var(--s-6); }
+
+/* старі назви кнопок зі сторінок — той самий вигляд, що .btn / .btn-quiet */
+.btn-main, .btn-ghost {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s-2); min-height: 40px; padding: 0 var(--s-5);
+  border-radius: var(--r-pill); font: 600 var(--fs-ui)/1 var(--font-body); text-decoration: none; white-space: nowrap; cursor: pointer;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) ease, border-color var(--d-fast) ease;
+}
+.btn-main { border: 0; background: var(--accent); color: var(--on-accent); }
+.btn-main:hover { background: var(--accent-hover); }
+.btn-ghost { border: 1px solid var(--line-strong); background: transparent; color: var(--text); font-weight: 500; }
+.btn-ghost:hover { background: var(--sunk); border-color: var(--text); }
+.btn-main:active, .btn-ghost:active { transform: scale(0.97); }
+
+/* мітка місця на маленьких картах */
+.place-pin { position: relative; }
+.place-pin::before {
+  content: ""; position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 3px var(--surface), 0 2px 10px oklch(24% 0.05 320 / 0.4);
+}
+
+/* ================= 6. Рух ================= */
+
+/* проявитися: лінія сканера йде згори вниз попереду контенту (FS.motion.scanIn) */
+.is-scanning { position: relative; }
+.is-scanning::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 1px; pointer-events: none;
+  background: var(--accent); box-shadow: 0 0 0 0.5px var(--accent-soft);
+  animation: fs-scan-line var(--scan-dur, 240ms) var(--ease-out) var(--scan-delay, 0ms) backwards;
+}
+
+/* переходи між сторінками: шапка стоїть, сторінка холоне й проявляється сканом */
+::view-transition-old(page) { animation: fs-cool-out var(--d-fast) linear both; }
+::view-transition-new(page) { animation: fs-scan-in var(--d-panel) var(--ease-out) both; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--d-fast); }
+::view-transition-group(topbar) { animation: none; }
+
+@keyframes fs-scan-in { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes fs-scan-line { from { transform: translateY(0); opacity: 1; } 90% { opacity: 1; } to { transform: translateY(var(--scan-h, 0px)); opacity: 0; } }
+@keyframes fs-cool-out { to { opacity: 0; filter: blur(2px); } }
+@keyframes fs-pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+@keyframes fs-skeleton { to { transform: translateX(260%); } }
+@keyframes fs-load-bar { 0% { transform: translateX(-100%) scaleX(0.3); } 50% { transform: translateX(30%) scaleX(0.6); } 100% { transform: translateX(110%) scaleX(0.3); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+  .skeleton::after, .loading-line::after, .btn.is-loading::after { animation: none; }
+  .nav-indicator { transition: opacity var(--d-fast) ease; }
+  ::view-transition-old(page), ::view-transition-new(page) { animation: none; }
+}
+
+/* ================= 7. Leaflet: спільний вигляд контролів і вікон ================= */
+.leaflet-container { font-family: var(--font-body); font-size: var(--fs-sm); background: var(--map-bg); }
+.leaflet-container a { color: var(--accent); }
+.leaflet-bar, .leaflet-control-layers {
+  border: 0 !important; border-radius: var(--r-md) !important; box-shadow: var(--shadow-float) !important; overflow: hidden;
+}
+.leaflet-bar a {
+  width: 36px !important; height: 36px !important; line-height: 34px !important;
+  background: var(--surface); color: var(--text); border-bottom-color: var(--line) !important;
+  font: 400 20px/34px var(--font-body);
+  transition: background-color var(--d-fast) ease;
+}
+.leaflet-bar a:hover { background: var(--sunk); color: var(--text); }
+.leaflet-bar a.leaflet-disabled { background: var(--surface); color: var(--line-strong); }
+.leaflet-control-layers { background: var(--surface); color: var(--text); }
+.leaflet-control-layers-expanded { padding: var(--s-3) var(--s-4); font-size: var(--fs-sm); }
+.leaflet-control-layers-separator { border-top-color: var(--line); }
+.leaflet-control-layers label { display: flex; align-items: center; min-height: 28px; cursor: pointer; }
+.leaflet-control-layers input { accent-color: var(--accent); margin: 0 var(--s-2) 0 0; }
+.leaflet-control-scale-line {
+  background: oklch(97.8% 0.009 335 / 0.85); color: var(--text);
+  border-color: var(--text); font-size: var(--fs-xs); font-variant-numeric: tabular-nums;
+}
+.leaflet-control-attribution {
+  background: oklch(97.8% 0.009 335 / 0.8) !important; color: var(--muted); font-size: 10px;
+}
+.leaflet-popup-content-wrapper, .leaflet-popup-tip {
+  background: var(--surface); color: var(--text); border-radius: var(--r-md); box-shadow: var(--shadow-float);
+}
+.leaflet-popup-content { margin: var(--s-4) var(--s-5); font-size: var(--fs-sm); line-height: var(--lh-sm); }
+.leaflet-container a.leaflet-popup-close-button { color: var(--muted); width: 32px; height: 32px; font: 400 20px/32px var(--font-body); }
+.leaflet-container a.leaflet-popup-close-button:hover { color: var(--text); }
+.leaflet-tooltip { background: var(--ink); color: var(--on-ink); border: 0; border-radius: var(--r-sm); box-shadow: none; font-size: var(--fs-xs); }
+.leaflet-tooltip::before { display: none; }
+.leaflet-fade-anim .leaflet-popup { transition: opacity var(--d-fast) var(--ease-out); }
+
+/* ================= 8. Телефон ================= */
+@media (max-width: 800px) {
+  :root { --topbar-h: 52px; }
+  .topbar { gap: var(--s-3); padding: 0 var(--s-3) 0 var(--s-4); }
+  .brand-name { font-size: 1.125rem; }
+  .nav-pages a { padding: 0 var(--s-2); }
+  .page-wrap { padding: var(--s-6) var(--s-4) var(--s-9); }
+  .topbar { position: sticky; top: 0; }
+  #pages { position: static; overflow: visible; }
+  body:not([data-page="map"]) .layout { display: none; }
+  .split { display: flex; flex-direction: column-reverse; }
+  .split-map { position: sticky; top: 0; z-index: 2; height: 42dvh; border-left: 0; border-bottom: 1px solid var(--line); }
+  .split-text { padding: var(--s-5) var(--s-4) var(--s-9); }
+  .facts b { font-size: 1.875rem; }
+}
+
+/* ================= 9. Друк і без JS ================= */
+@media print { .topbar, #pages { position: static; } }
+.kicker { color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-sm); margin-bottom: var(--s-2); } /* надпис над заголовком — гілки C і D мають його прибрати (DESIGN.md §3) */

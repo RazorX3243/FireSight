@@ -4,28 +4,42 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FireSight — карта ризику пожеж</title>
+  <meta name="description" content="FireSight: лісові пожежі світу за даними супутників NASA, ризик пожежі на 7 днів і модель поширення вогню.">
+  <meta name="theme-color" content="#2a172e">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,500;0,7..72,600;1,7..72,600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="pages.css">
-  <link rel="stylesheet" href="themes.css">
-  <script>try { const p = localStorage.getItem("fs-pal"); if (p) document.documentElement.dataset.palette = p; } catch (e) {}</script>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Commissioner:FLAR,VOLM,wght@0..100,0..100,300..700&family=Golos+Text:wght@400..700&display=swap">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/map.css">
+  <link rel="stylesheet" href="css/risk.css">
+  <link rel="stylesheet" href="css/pages.css">
+  <link rel="stylesheet" href="css/story.css">
+  <link rel="stylesheet" href="css/intro.css">
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <span class="title">FireSight</span>
-    </div>
-    <form id="search-form" class="search" autocomplete="off">
-      <input id="search-input" type="search" placeholder="Знайти місце: California, Київ, Sydney…" aria-label="Пошук місця">
+    <a class="brand" href="#" aria-label="FireSight, на головну карту">
+      <svg class="brand-mark" viewBox="0 0 22 22" aria-hidden="true">
+        <rect x="0" y="0" width="6" height="6"/><rect x="8" y="0" width="6" height="6"/><rect x="16" y="0" width="6" height="6"/>
+        <rect x="0" y="8" width="6" height="6"/><rect class="px-hot" x="8" y="8" width="6" height="6"/><rect x="16" y="8" width="6" height="6"/>
+        <rect x="0" y="16" width="6" height="6"/><rect x="8" y="16" width="6" height="6"/><rect x="16" y="16" width="6" height="6"/>
+      </svg>
+      <span class="brand-name">FireSight</span>
+    </a>
+    <nav class="nav-pages" aria-label="Сторінки">
+      <a href="#" data-page="map">Карта</a>
+      <a href="#kraj" data-page="kraj">Мій край</a>
+      <a href="#fires" data-page="fires">Пожежі</a>
+      <a href="#history" data-page="history">Історія</a>
+      <a href="#advice" data-page="advice">Поради</a>
+    </nav>
+    <form id="search-form" class="search" autocomplete="off" role="search">
+      <input id="search-input" type="search" placeholder="Знайти місце: Херсон, California, Sydney" aria-label="Пошук місця">
       <button type="submit">Знайти</button>
       <ul id="search-results" class="search-results" hidden></ul>
     </form>
-    <nav class="topnav">
-      <a class="nav-link" href="advice.html" title="Що робити при пожежі і спеці">🧯<span class="nav-text"> Поради</span></a>
-    </nav>
-    <div id="status" class="status" title="Стан сервера">●</div>
+    <div id="status" class="status" title="Стан сервера" role="img" aria-label="Стан сервера"><svg class="icon" aria-hidden="true"><use href="#i-satellite"/></svg></div>
   </header>
 
   <main class="layout">
@@ -80,19 +94,27 @@
     </aside>
   </main>
 
+  <div id="pages" hidden></div>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <!-- Порядок важливий: спершу спільні функції і карта, потім модулі, що ними користуються. -->
   <script src="js/utils.js"></script>
   <script src="js/api.js"></script>
+  <script src="fires.js"></script>
+  <!-- Основа дизайну: токени (перефарбовує шкалу FRP до fire-render.js), іконки, рух, 3D. -->
+  <script src="js/tokens.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/motion.js"></script>
+  <script src="js/three-stage.js"></script>
   <script src="js/smooth-zoom.js"></script>
   <script src="js/map.js"></script>
   <script src="js/status.js"></script>
-  <script src="fires.js"></script>
   <script src="js/fire-render.js"></script>
   <script src="js/fire-clusters.js"></script>
   <script src="js/fires-panel.js"></script>
   <script src="js/weather.js"></script>
   <script src="js/risk-data.js"></script>
+  <script>applyRiskTokens();</script>
   <script src="js/forecast.js"></script>
   <script src="js/risk.js"></script>
   <script src="js/layers.js"></script>
@@ -104,9 +126,12 @@
   <script src="js/history-data.js"></script>
   <script src="js/history-layer.js"></script>
   <script src="js/search.js"></script>
-  <script src="js/theme.js"></script>
-  <script src="js/pages.js"></script>
+  <!-- Сторінки: спільне, роутер, потім кожна сторінка (гілки C, D). Вступ (гілка E) — останнім. -->
+  <script src="js/page-common.js"></script>
+  <script src="js/router.js"></script>
   <script src="js/page-kraj.js"></script>
   <script src="js/page-fires.js"></script>
+  <script src="js/page-history.js"></script>
+  <script src="js/page-story.js"></script>
 </body>
 </html>

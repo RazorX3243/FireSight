@@ -1,4 +1,7 @@
-/* Сторінка порад (advice.html). Кольори й шапка — зі style.css. */
+/* Сторінка порад (advice.html). Шапка й токени — з css/base.css. Власник — гілка C.
+   Старі назви змінних перенаправлено на нові токени, доки C не перепише сторінку. */
+.advice-body { --panel: var(--surface); --border: var(--line); --accent-dark: var(--accent-hover); }
+.advice-body .nav-pages a[aria-current="page"] { box-shadow: inset 0 -2px 0 var(--accent-on-ink); }
 html, body.advice-body { height: auto; }
 
 .brand-link { text-decoration: none; color: inherit; }
