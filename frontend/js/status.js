@@ -1,15 +1,17 @@
-// Індикатор стану сервера в шапці (● зелений / червоний).
+// Стан сервера в шапці: іконка супутника. Перевіряємо → «на зв'язку» (зелена) / «немає зв'язку».
+// Підпис дублюється в aria-label, бо колір сам нічого не каже.
 
 const statusEl = document.getElementById("status");
+function setServerStatus(state, text) {
+  statusEl.classList.remove("ok", "bad", "is-checking");
+  statusEl.classList.add(state);
+  statusEl.title = text;
+  statusEl.setAttribute("aria-label", text);
+}
+setServerStatus("is-checking", "Перевіряємо зв'язок із сервером…");
 getJson("/api/health")
   .then((data) => {
-    statusEl.classList.add("ok");
-    statusEl.title = data.firms_key_configured
-      ? "Сервер працює, ключ NASA FIRMS налаштовано"
-      : "Сервер працює, але ключ NASA FIRMS не задано";
-    if (!data.firms_key_configured) statusEl.classList.replace("ok", "bad");
+    if (data.firms_key_configured) setServerStatus("ok", "Сервер працює, ключ NASA FIRMS налаштовано");
+    else setServerStatus("bad", "Сервер працює, але ключ NASA FIRMS не задано");
   })
-  .catch(() => {
-    statusEl.classList.add("bad");
-    statusEl.title = "Сервер недоступний";
-  });
+  .catch(() => setServerStatus("bad", "Сервер недоступний"));

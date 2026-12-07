@@ -44,6 +44,8 @@ function hexToRgb(hex) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 const FRP_RGB = FRP_CLASSES.map((c) => hexToRgb(c.color));
+const FIRE_HALO_CSS = FS.rgba("fire-halo", 0.85);
+const isLightBase = () => document.body.dataset.base === "light";
 const rgba = ([r, g, b], a) => `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${a})`;
 
 // ---------- спрайти (готові маленькі картинки точок) ----------
@@ -71,6 +73,19 @@ function glowSprite(cls, r, dpr) {
   });
 }
 
+// Цятка для світлої підкладки: жаркий центр у темному кільці.
+function haloGlowSprite(r, dpr) {
+  return cachedSprite(`halo:${r}:${dpr}`, r * 2 * dpr, (ctx, c) => {
+    const g = ctx.createRadialGradient(c, c, 0, c, c, c);
+    g.addColorStop(0, rgba(FRP_RGB[3], 1));
+    g.addColorStop(0.25, rgba(FRP_RGB[2], 1));
+    g.addColorStop(0.4, FS.rgba("fire-halo", 0.45));
+    g.addColorStop(1, FS.rgba("fire-halo", 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, c * 2, c * 2);
+  });
+}
+
 // ---------- як малюється кожна точка в кожному стилі ----------
 // begin() готує все потрібне один раз, draw(...) малює частину пожеж [from, to).
 const FIRE_POINT_STYLES = {
@@ -84,7 +99,7 @@ const FIRE_POINT_STYLES = {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       let cls = -1;
       const flush = () => {
-        ctx.strokeStyle = "rgba(10, 4, 2, 0.8)"; // темна підкладка, щоб хрестик читався на супутнику
+        ctx.strokeStyle = FIRE_HALO_CSS; // облямівка --fire-halo: хрестик читається і на супутнику, і на світлій карті
         ctx.lineWidth = 3;
         ctx.stroke();
         ctx.strokeStyle = FRP_CLASSES[cls].color;
@@ -323,12 +338,15 @@ FireLayer.include({
 
   // Огляд «Сяйво»: кожна пожежа — тьмяна світна цятка, яка додається світлом.
   // Поодинокі ледь жевріють, а там, де їх тисячі, розгоряється яскраве сяйво.
+  // На світлій підкладці світло «не додається» (білий + жовтий = білий), тому там цятка
+  // звичайна, з темною облямівкою --fire-halo: густота читається як темні плями з жаром.
   _drawGlowOverview(ctx, view) {
-    const sprite = glowSprite(2, 7, OVERVIEW_RES);
+    const light = isLightBase();
+    const sprite = light ? haloGlowSprite(7, OVERVIEW_RES) : glowSprite(2, 7, OVERVIEW_RES);
     const half = sprite.width / 2;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = Math.min(0.5, 0.14 + Math.max(0, view.zoom - 2) * 0.09);
+    ctx.globalCompositeOperation = light ? "source-over" : "lighter";
+    ctx.globalAlpha = light ? 0.55 : Math.min(0.5, 0.14 + Math.max(0, view.zoom - 2) * 0.09);
     const m = 10;
     for (let i = 0; i < this._count; i++) {
       const px = this._x[i] * view.scale - view.ox;
@@ -425,5 +443,179 @@ FireLayer.include({
       }
     }
     return best;
+  },
+});
+
+// ---------- пожежі дихають (DESIGN.md §6, момент 4) ----------
+// Окреме маленьке полотно над точками. Сильні пожежі на екрані (від 5 МВт, до 400 найсильніших)
+// повільно «дихають» світінням: чим потужніша, тим більша амплітуда і частіший подих.
+// Найсильніша на екрані має кільце-маяк, яке розходиться від неї, — її видно одразу, навіть здалеку.
+// Під час зуму й перетягування полотно сховане й не малюється (швидкість зуму не страждає),
+// поза сторінкою карти, на прихованій вкладці і з prefers-reduced-motion — без циклу.
+const PULSE_MAX = 400;
+const PULSE_FPS = 30;
+const PULSE_FROM_CLASS = 1; // 0 — до 5 МВт: не дихає, щоб не мерехтіло тисячами
+
+const pulseOnAdd = FireLayer.prototype.onAdd;
+const pulseOnRemove = FireLayer.prototype.onRemove;
+const pulseGetEvents = FireLayer.prototype.getEvents;
+const pulseSetData = FireLayer.prototype.setData;
+
+FireLayer.include({
+  onAdd(map) {
+    pulseOnAdd.call(this, map);
+    this._pulse = L.DomUtil.create("canvas", "fires-pulse", map.getPane("fires"));
+    this._pulse.style.pointerEvents = "none";
+    this._pulseList = [];
+    this._pulseVisible = () => { this._pulseKick(); };
+    document.addEventListener("visibilitychange", this._pulseVisible);
+    window.addEventListener("hashchange", this._pulseVisible);
+    map.on("basechange", this._redraw, this);
+    this._pulseCollect();
+  },
+
+  onRemove(map) {
+    cancelAnimationFrame(this._pulseRaf);
+    this._pulseRaf = 0;
+    document.removeEventListener("visibilitychange", this._pulseVisible);
+    window.removeEventListener("hashchange", this._pulseVisible);
+    map.off("basechange", this._redraw, this);
+    L.DomUtil.remove(this._pulse);
+    this._pulse = null;
+    pulseOnRemove.call(this, map);
+  },
+
+  setData(data) {
+    pulseSetData.call(this, data);
+    this._pulseBorn = performance.now(); // нові дані: світіння «проступає» за пів секунди
+    this._pulseCollect();
+  },
+
+  getEvents() {
+    const events = pulseGetEvents.call(this);
+    const moveend = events.moveend;
+    return {
+      ...events,
+      movestart: this._pulseHide,
+      zoomstart: this._pulseHide,
+      moveend(e) { moveend.call(this, e); this._pulseCollect(); },
+    };
+  },
+
+  _pulseHide() {
+    if (!this._pulse) return;
+    this._pulse.style.visibility = "hidden";
+    cancelAnimationFrame(this._pulseRaf);
+    this._pulseRaf = 0;
+  },
+
+  // Які пожежі зараз дихають: позиції в пікселях полотна, рахуються лише після руху карти.
+  _pulseCollect() {
+    const map = this._map;
+    if (!map || !this._pulse) return;
+    const size = map.getSize();
+    if (!size.x || !size.y) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    this._pulse.width = size.x * dpr;
+    this._pulse.height = size.y * dpr;
+    this._pulse.style.width = `${size.x}px`;
+    this._pulse.style.height = `${size.y}px`;
+    L.DomUtil.setPosition(this._pulse, map.containerPointToLayerPoint([0, 0]));
+    this._pulseDpr = dpr;
+
+    const list = [];
+    let strongest = -1;
+    if (this._count) {
+      const { scale, offsetX, offsetY } = this._view();
+      const frpIndex = this._field.frp;
+      // Рядки відсортовані за потужністю, тож ідемо з кінця — сильні першими.
+      for (let i = this._count - 1; i >= 0 && list.length < PULSE_MAX; i--) {
+        const px = this._x[i] * scale - offsetX;
+        const py = this._y[i] * scale - offsetY;
+        if (px < -20 || py < -20 || px > size.x + 20 || py > size.y + 20) continue;
+        if (!this._isShown(i)) continue;
+        if (strongest < 0) strongest = list.length;
+        if (this._cls[i] < PULSE_FROM_CLASS && strongest !== list.length) break;
+        const frp = this._rows[i][frpIndex];
+        list.push({
+          x: px, y: py, cls: this._cls[i],
+          // амплітуда і період від потужності: 5 МВт ледь дихає, 500 МВт — глибоко й частіше
+          amp: Math.min(1, Math.log10(Math.max(frp, 5)) / 2.7),
+          period: 3200 - Math.min(1400, Math.log10(Math.max(frp, 5)) * 520),
+          phase: (i * 0.6180339) % 1,
+        });
+      }
+    }
+    this._pulseList = list;
+    this._pulseStrongest = strongest;
+    this._pulse.style.visibility = "";
+    this._pulseKick();
+  },
+
+  _pulseKick() {
+    if (!this._pulse) return;
+    cancelAnimationFrame(this._pulseRaf);
+    this._pulseRaf = 0;
+    const running = !document.hidden && document.body.dataset.page !== "other" && !FS.motion.reduced &&
+      (!document.body.dataset.page || document.body.dataset.page === "map");
+    this._pulseDraw(performance.now());
+    if (!running || !this._pulseList.length) return;
+    let last = 0;
+    const loop = (now) => {
+      this._pulseRaf = requestAnimationFrame(loop);
+      if (now - last < 1000 / PULSE_FPS - 2) return;
+      last = now;
+      this._pulseDraw(now);
+    };
+    this._pulseRaf = requestAnimationFrame(loop);
+  },
+
+  _pulseDraw(now) {
+    const canvas = this._pulse;
+    if (!canvas || !this._map) return;
+    const ctx = canvas.getContext("2d");
+    const dpr = this._pulseDpr || 1;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!this._pulseList.length) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const zoom = this._map.getZoom();
+    const pointsAlpha = fireBlend(zoom).points;
+    const still = FS.motion.reduced;
+    const born = Math.min(1, (now - (this._pulseBorn || 0)) / 500);
+    const light = isLightBase();
+    const r0 = firePointRadius(zoom);
+
+    // 1) подих: світна пляма під хрестиком
+    if (pointsAlpha > 0) {
+      ctx.globalCompositeOperation = light ? "source-over" : "lighter";
+      for (const p of this._pulseList) {
+        if (p.cls < PULSE_FROM_CLASS) continue;
+        const t = still ? 0.5 : 0.5 - 0.5 * Math.cos(2 * Math.PI * ((now / p.period + p.phase) % 1));
+        const r = r0 * (2.2 + p.cls * 0.9) * (1 + 0.35 * p.amp * t);
+        const sprite = light ? haloGlowSprite(Math.round(r), dpr) : glowSprite(p.cls, Math.round(r), dpr);
+        ctx.globalAlpha = pointsAlpha * born * (light ? 0.2 + 0.25 * p.amp * t : 0.28 + 0.42 * p.amp * t);
+        ctx.drawImage(sprite, p.x - r, p.y - r, r * 2, r * 2);
+      }
+    }
+
+    // 2) маяк над найсильнішою: кільце розходиться і холоне, кожні 2.4 с
+    const s = this._pulseList[this._pulseStrongest];
+    if (s) {
+      ctx.globalCompositeOperation = "source-over";
+      const k = still ? 0.35 : (now % 2400) / 2400;
+      const ease = 1 - Math.pow(1 - k, 3);
+      const R = 6 + ease * 26;
+      const a = born * (still ? 0.9 : 1 - k);
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = FS.rgba("fire-halo", 0.55 * a);
+      ctx.beginPath(); ctx.arc(s.x, s.y, R, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = rgba(FRP_RGB[3], a);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
   },
 });

@@ -1,164 +1,369 @@
-/* Карта: розкладка, бічна колонка, погода, пожежі, легенда, фільтри, пошук у шапці.
-   Власник — гілка A (yehor/design-map). Кольори лише зі змінних css/base.css. */
+/* Карта: розкладка, бічна колонка (шторка на телефоні), погода, пожежі, легенда, пульт шарів, фільтри, пошук.
+   Власник — гілка A (yehor/design-map). Кольори, шрифти, тіні й криві — лише змінні з css/base.css.
+   Ідея «Бачити тепло»: усе на карті матове (поверхня + одна тінь), світиться лише вогонь. */
 
-/* ---------- пошук у шапці ---------- */
-.search { position: relative; display: flex; gap: var(--s-2); flex: 1; max-width: 420px; margin-left: auto; }
+/* ================= пошук у шапці ================= */
+.search { position: relative; display: flex; align-items: center; gap: var(--s-2); flex: 1; max-width: 440px; margin-left: auto; }
+.search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); display: grid; color: var(--on-ink-muted); pointer-events: none; }
 .search input {
-  flex: 1; min-width: 0; height: 36px; padding: 0 var(--s-4);
+  flex: 1; min-width: 0; height: 36px; padding: 0 var(--s-4) 0 34px;
   border: 1px solid oklch(95% 0.015 335 / 0.18); border-radius: var(--r-pill);
   background: oklch(95% 0.015 335 / 0.08); color: var(--on-ink); font-size: var(--fs-ui);
   transition: background-color var(--d-fast) ease, border-color var(--d-fast) ease;
 }
+.search input::-webkit-search-cancel-button { display: none; }
 .search input::placeholder { color: var(--on-ink-muted); }
 .search input:focus-visible { outline: none; background: oklch(95% 0.015 335 / 0.14); border-color: var(--accent-on-ink); }
 .search button {
+  position: relative; display: inline-flex; align-items: center; gap: var(--s-1);
   height: 36px; padding: 0 var(--s-4); border: 0; border-radius: var(--r-pill);
   background: var(--accent-on-ink); color: var(--ink); font: 600 var(--fs-ui)/1 var(--font-body); cursor: pointer;
   transition: transform var(--d-press) var(--ease-out), filter var(--d-fast) ease;
 }
-.search button:hover { filter: brightness(1.06); }
+.search-btn-icon { display: none; }
+@media (hover: hover) and (pointer: fine) { .search button:hover { filter: brightness(1.06); } }
 .search button:active { transform: scale(0.97); }
-.search .search-results { color: var(--text); }
-.search + .topnav { margin-left: 0; }
+.search button.is-loading { color: transparent; pointer-events: none; }
+.search button.is-loading::after {
+  content: ""; position: absolute; inset: auto 22% 50% 22%; height: 2px; border-radius: 2px;
+  background: var(--ink); animation: fs-load-bar 0.9s var(--ease-in-out) infinite;
+}
+.search .search-results { color: var(--text); max-height: min(60dvh, 420px); overflow-y: auto; }
+.search-results li[role="option"] { display: flex; align-items: flex-start; gap: var(--s-2); }
+.search-results li[role="option"] .icon { margin-top: 1px; color: var(--muted); }
+.search-results li[role="option"] b { display: block; font-weight: 600; }
+.search-results li[role="option"] .muted { display: block; font-size: var(--fs-xs); line-height: var(--lh-xs); }
+.search-results li[aria-selected="true"] .icon { color: var(--accent); }
 
-/* ---------- розкладка ---------- */
-.layout { display: flex; height: calc(100dvh - var(--topbar-h)); }
+/* ================= розкладка ================= */
+.layout { position: relative; display: flex; height: calc(100dvh - var(--topbar-h)); }
 #map { flex: 1; position: relative; z-index: 0; background: var(--map-bg); }
 .sidebar {
+  position: relative; display: flex; flex-direction: column;
   width: var(--sidebar-w); flex: none; overflow-y: auto; overscroll-behavior: contain;
   background: var(--surface); border-left: 1px solid var(--line);
 }
+.sidebar .panel { flex: none; }
+.sheet-head { display: none; }
 
-/* ---------- погода в точці ---------- */
-.coords { color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs); margin-bottom: var(--s-3); font-variant-numeric: tabular-nums; }
-.temp-big { font: 300 3rem/0.95 var(--font-display); font-variation-settings: "FLAR" 100, "VOLM" 50; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-.temp-feels { color: var(--muted); font-size: var(--fs-sm); margin: var(--s-1) 0 var(--s-4); }
-.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3) var(--s-4); }
+/* поки точку не обрано, ризик і симуляція не стоять стіною тексту: замість них — одна підказка */
+body:not(.has-point) #risk-panel, body:not(.has-point) #sim-panel { display: none; }
+body:not(.has-point) #point-panel { padding-top: var(--s-6); }
+body:not(.has-point) #point-panel h2::before {
+  /* кутики прицілу — та сама мітка, що з'явиться на карті */
+  content: ""; display: block; width: 28px; height: 28px; margin-bottom: var(--s-3);
+  border: 1.5px solid var(--accent); border-radius: 2px;
+  -webkit-mask: conic-gradient(#000 0 0) 0 0 / 9px 9px no-repeat, conic-gradient(#000 0 0) 100% 0 / 9px 9px no-repeat,
+    conic-gradient(#000 0 0) 0 100% / 9px 9px no-repeat, conic-gradient(#000 0 0) 100% 100% / 9px 9px no-repeat;
+          mask: conic-gradient(#000 0 0) 0 0 / 9px 9px no-repeat, conic-gradient(#000 0 0) 100% 0 / 9px 9px no-repeat,
+    conic-gradient(#000 0 0) 0 100% / 9px 9px no-repeat, conic-gradient(#000 0 0) 100% 100% / 9px 9px no-repeat;
+}
+
+/* ================= погода в точці ================= */
+.coords { color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs); margin-bottom: var(--s-4); font-variant-numeric: tabular-nums; }
+.wx { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s-4); margin-bottom: var(--s-5); }
+.wx-temp { min-width: 0; }
+.temp-big {
+  font: 300 3.5rem/0.9 var(--font-display); font-variation-settings: "FLAR" 100, "VOLM" 50;
+  letter-spacing: -0.035em; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap;
+}
+.temp-feels { color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-sm); margin-top: var(--s-2); }
+.wx-wind { display: flex; align-items: center; gap: var(--s-3); flex: none; text-align: right; }
+.wx-wind .muted { font-size: var(--fs-xs); line-height: var(--lh-xs); }
+.wx-wind-speed { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
+.wx-wind-speed b { font: 500 var(--fs-xl)/1 var(--font-display); font-variation-settings: "FLAR" 80; color: var(--text); font-variant-numeric: tabular-nums; }
+.wind-dial { order: 2; width: 56px; height: 56px; flex: none; }
+.wind-dial svg { width: 100%; height: 100%; overflow: visible; }
+.wd-ring { fill: none; stroke: var(--line); stroke-width: 1; }
+.wd-tick { stroke: var(--line-strong); stroke-width: 1.5; stroke-linecap: round; }
+.wd-n { fill: var(--muted); font: 600 9px/1 var(--font-body); }
+.wind-dial { margin-top: 10px; }
+.wd-arrow { transform-origin: 32px 32px; transform: rotate(var(--to)); animation: wd-turn var(--d-scene) var(--ease-out) both; }
+.wd-arrow path { fill: none; stroke: var(--accent); stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+@keyframes wd-turn { from { transform: rotate(calc(var(--to) - 120deg)); opacity: 0; } 30% { opacity: 1; } }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-3) var(--s-4); padding-top: var(--s-4); border-top: 1px solid var(--line); }
 .cell .label, .stat .label { color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs); }
 .cell .value { display: flex; align-items: center; gap: var(--s-2); font-size: var(--fs-body); font-weight: 600; font-variant-numeric: tabular-nums; }
+.source-note { margin: var(--s-4) 0 0; color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs); }
 .wind-arrow { display: inline-block; color: var(--accent); transition: transform var(--d-panel) var(--ease-in-out); }
+#point-panel .btn-quiet { margin-top: var(--s-2); }
 
-/* ---------- активні пожежі ---------- */
+/* ================= активні пожежі ================= */
 .segmented {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 2px; margin-bottom: var(--s-4);
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 2px; margin-bottom: var(--s-5);
   background: var(--sunk); border-radius: var(--r-pill);
 }
 .segmented button {
   min-height: 32px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted);
-  font: 500 var(--fs-sm)/1 var(--font-body); cursor: pointer;
+  font: 500 var(--fs-sm)/1 var(--font-body); font-variant-numeric: tabular-nums; cursor: pointer;
   transition: background-color var(--d-fast) ease, color var(--d-fast) ease, transform var(--d-press) var(--ease-out);
 }
 .segmented button:hover { color: var(--text); }
 .segmented button:active { transform: scale(0.97); }
 .segmented button.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px oklch(24% 0.05 320 / 0.14); }
-.segmented button:disabled { cursor: wait; }
+.segmented button:disabled { cursor: progress; }
 
-.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); margin-bottom: var(--s-4); }
-.stat .value { font: 300 2rem/1 var(--font-display); font-variation-settings: "FLAR" 100, "VOLM" 40; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin-top: var(--s-1); }
+.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); margin-bottom: var(--s-5); }
+.stat .value {
+  font: 300 2.5rem/0.95 var(--font-display); font-variation-settings: "FLAR" 100, "VOLM" 40;
+  letter-spacing: -0.03em; font-variant-numeric: tabular-nums lining-nums; margin-top: var(--s-1);
+  transition: opacity var(--d-fast) ease;
+}
+#fires-panel.is-loading .stat .value { opacity: 0.35; }
 
-.class-bars { display: grid; gap: var(--s-2); margin-bottom: var(--s-4); }
-.class-bar { display: grid; grid-template-columns: 14px minmax(0, 1fr) 56px; align-items: center; gap: var(--s-2); font-size: var(--fs-xs); }
-.class-bar .dot { box-shadow: 0 0 0 1.5px var(--fire-halo); }
-.class-bar .track { height: 4px; background: var(--sunk); border-radius: 2px; overflow: hidden; }
-.class-bar .fill { height: 100%; width: 100%; border-radius: 2px; transform-origin: left; transition: transform var(--d-panel) var(--ease-out); }
-.class-bar .num { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.class-bars { display: grid; gap: var(--s-2); margin-bottom: var(--s-5); }
+.class-bar { display: grid; grid-template-columns: 12px 88px minmax(0, 1fr) 56px; align-items: center; gap: var(--s-2); font-size: var(--fs-xs); line-height: var(--lh-xs); }
+.class-bar .class-name { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.class-bar .track { height: 6px; background: var(--sunk); border-radius: 3px; overflow: hidden; }
+/* смужка — колір класу з облямівкою, росте трансформом (не шириною) */
+.class-bar .fill {
+  height: 100%; border-radius: 3px; transform: scaleX(0); transform-origin: left;
+  background: var(--fire-1); box-shadow: inset 0 0 0 1px oklch(22% 0.04 30 / 0.35);
+  transition: transform var(--d-panel) var(--ease-out);
+}
+.class-bar .fill[data-class="2"] { background: var(--fire-2); transition-delay: 30ms; }
+.class-bar .fill[data-class="3"] { background: var(--fire-3); transition-delay: 70ms; }
+.class-bar .fill[data-class="4"] { background: var(--fire-4); transition-delay: 120ms; }
+.class-bar .num { text-align: right; font-variant-numeric: tabular-nums; }
+.class-bar.is-empty .num { color: var(--muted); }
 
 .strongest-btn {
-  width: 100%; min-height: 40px; margin-bottom: var(--s-3); padding: var(--s-2) var(--s-3);
+  display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 52px; margin-bottom: var(--s-4); padding: var(--s-2) var(--s-4);
   border: 1px solid var(--line-strong); border-radius: var(--r-md); background: transparent; color: var(--text);
   text-align: left; font-size: var(--fs-sm); cursor: pointer;
-  transition: background-color var(--d-fast) ease, transform var(--d-press) var(--ease-out);
+  transition: background-color var(--d-fast) ease, border-color var(--d-fast) ease, transform var(--d-press) var(--ease-out);
 }
-.strongest-btn:hover { background: var(--sunk); }
+.strongest-btn .fire-dot { width: 12px; height: 12px; }
+.strongest-text { flex: 1; display: grid; }
+.strongest-text .muted { font-size: var(--fs-xs); line-height: var(--lh-xs); }
+.strongest-text b { font: 500 var(--fs-lg)/1.2 var(--font-display); font-variation-settings: "FLAR" 80; font-variant-numeric: tabular-nums; }
+.strongest-btn .icon { color: var(--accent); transition: transform var(--d-fast) var(--ease-out); }
+@media (hover: hover) and (pointer: fine) {
+  .strongest-btn:hover { background: var(--sunk); border-color: var(--text); }
+  .strongest-btn:hover .icon { transform: translateX(3px); }
+}
 .strongest-btn:active { transform: scale(0.98); }
 
-.check { display: flex; align-items: center; gap: var(--s-2); min-height: 28px; font-size: var(--fs-sm); cursor: pointer; }
-.check input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+/* галочки: свої, з межею ≥ 3:1 і чіткою позначкою */
+.check, .ff-group label { display: flex; align-items: center; gap: var(--s-2); min-height: 32px; font-size: var(--fs-sm); cursor: pointer; }
+.check input, .ff-group input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; display: grid; place-items: center; flex: none;
+  width: 18px; height: 18px; margin: 0; border: 1.5px solid var(--line-strong); border-radius: var(--r-sm); background: var(--surface);
+  transition: background-color var(--d-fast) ease, border-color var(--d-fast) ease;
+}
+.check input::after, .ff-group input[type="checkbox"]::after {
+  content: ""; width: 9px; height: 5px; margin-top: -2px;
+  border: solid var(--on-accent); border-width: 0 0 2px 2px; transform: rotate(-45deg) scale(0);
+  transition: transform var(--d-fast) var(--ease-out);
+}
+.check input:checked, .ff-group input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+.check input:checked::after, .ff-group input[type="checkbox"]:checked::after { transform: rotate(-45deg) scale(1); }
+.check input:disabled, .ff-group input:disabled { opacity: 0.5; cursor: not-allowed; }
+.link-btn { padding: 0; border: 0; background: none; color: var(--accent); font: 600 var(--fs-xs) var(--font-body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+#fires-meta { margin-top: var(--s-2); }
 
-.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1.5px var(--fire-halo); }
 
-/* ---------- шар пожеж: плавний перехід огляду в точки ---------- */
+/* ================= шари на карті ================= */
 .fires-overview { transition: opacity 0.3s linear; }
 .leaflet-zoom-anim .fires-canvas.leaflet-zoom-animated { transition: transform 0.25s cubic-bezier(0, 0, 0.25, 1), opacity 0.25s linear; }
+.fires-pulse, .wind-canvas { position: absolute; left: 0; top: 0; }
+.wind-canvas { mix-blend-mode: normal; }
 
-/* ---------- легенда пожеж ---------- */
+/* приціл вибраної точки: кутики кадру + точка; кільце-спалах у момент кліку */
+.pick-mark svg { width: 44px; height: 44px; overflow: visible; }
+.pick-corners { fill: none; stroke: var(--surface); stroke-width: 2; stroke-linecap: round; filter: drop-shadow(0 0 1.5px oklch(24% 0.05 320 / 0.9)); }
+.pick-dot { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.pick-flash span {
+  position: absolute; inset: 0; border-radius: 50%;
+  border: 2px solid var(--surface); box-shadow: 0 0 0 1px oklch(24% 0.05 320 / 0.45);
+  pointer-events: none;
+}
+
+/* ================= легенда ================= */
 .fire-legend {
-  min-width: 200px; padding: var(--s-3) var(--s-4);
+  width: 232px; padding: var(--s-3) var(--s-4);
   background: var(--surface); color: var(--text); border-radius: var(--r-md); box-shadow: var(--shadow-float);
   font-size: var(--fs-xs); line-height: var(--lh-xs);
 }
-.fire-legend-status { font: 600 var(--fs-sm)/var(--lh-sm) var(--font-display); margin-bottom: var(--s-2); }
-.fire-legend-status.error { color: var(--danger); }
-.fire-legend-row { display: flex; align-items: center; gap: var(--s-2); }
-.fire-legend-source { color: var(--muted); margin-top: var(--s-2); }
+.fire-legend.is-off { display: none; }
+.fl-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--s-2); }
+.fl-count { font-size: 2rem; }
+.fl-caption { color: var(--text); font-size: var(--fs-sm); line-height: var(--lh-sm); }
+.fl-loading { margin: var(--s-2) 0 0; }
+.fl-error { margin-top: var(--s-2); font-size: var(--fs-xs); }
+.fl-body { margin-top: var(--s-3); }
 .heat-bar { height: 8px; border-radius: 4px; background: var(--fire-ramp); box-shadow: inset 0 0 0 1px var(--fire-halo); }
-.heat-labels { display: flex; justify-content: space-between; margin-top: 2px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.heat-labels { display: flex; justify-content: space-between; margin-top: var(--s-1); color: var(--muted); }
+.fire-legend-points { display: grid; gap: 3px; }
+.fire-legend-row { display: flex; align-items: center; gap: var(--s-2); font-variant-numeric: tabular-nums; }
+.fl-wind { display: flex; align-items: center; gap: var(--s-2); margin-top: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); color: var(--muted); }
+.fire-legend-source { margin-top: var(--s-2); color: var(--muted); }
 .fire-legend-hint { display: none; }
-.fire-legend-filter { display: grid; gap: 2px; margin-top: var(--s-3); padding-top: var(--s-2); border-top: 1px solid var(--line); }
-.fire-legend-filter-title { color: var(--muted); }
-.fire-legend-filter label { display: flex; align-items: center; gap: var(--s-2); min-height: 24px; cursor: pointer; }
-.fire-legend-filter input { accent-color: var(--accent); margin: 0; }
-.fire-legend [hidden] { display: none; }
+.fire-legend [hidden] { display: none !important; }
 
-/* ---------- вікно пожежі і погоди ---------- */
-.fire-popup { min-width: 220px; }
-.fire-popup-title { display: flex; align-items: center; gap: var(--s-2); margin-bottom: var(--s-2); font: 600 var(--fs-body)/1.25 var(--font-display); font-variation-settings: "FLAR" 60; }
+/* ================= вікно пожежі ================= */
+.fire-popup { min-width: 232px; }
+.fire-popup-title { display: flex; align-items: center; gap: var(--s-2); margin-bottom: var(--s-3); font: 600 var(--fs-lg)/1.2 var(--font-display); font-variation-settings: "FLAR" 60; }
+.fire-popup-title .fire-dot { width: 12px; height: 12px; }
 .fire-popup table { width: 100%; border-collapse: collapse; }
 .fire-popup td { padding: 3px 0; vertical-align: top; font-variant-numeric: tabular-nums; }
 .fire-popup td:first-child { padding-right: var(--s-3); color: var(--muted); white-space: nowrap; }
-.fire-popup td.fire-popup-note { max-width: 240px; padding-top: var(--s-2); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-xs); white-space: normal; }
-.fire-popup td.fire-popup-section { padding-top: var(--s-2); border-top: 1px solid var(--line); color: var(--text); font-weight: 600; }
+.fire-popup td.fire-popup-note { max-width: 260px; padding-top: var(--s-2); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-xs); white-space: normal; }
+.fire-popup td.fire-popup-section { padding-top: var(--s-3); border-top: 1px solid var(--line); color: var(--text); font-weight: 600; }
+/* поява вікна: проступає знизу вгору від точки, коротко */
+.leaflet-popup.fire-popup-wrap { animation: popup-in var(--d-base) var(--ease-out); transform-origin: bottom center; }
+@keyframes popup-in { from { opacity: 0; translate: 0 6px; scale: 0.97; } }
 
-/* ---------- перемикач шарів ---------- */
-.layer-toggle { display: flex; background: var(--surface); border-radius: var(--r-pill) !important; padding: 2px; gap: 2px; }
-.layer-toggle-btn {
-  min-height: 32px; padding: 0 var(--s-3); border: 0; border-radius: var(--r-pill);
-  background: transparent; color: var(--muted); font: 500 var(--fs-sm)/1 var(--font-body); cursor: pointer;
-  transition: background-color var(--d-fast) ease, color var(--d-fast) ease;
+/* ================= пульт карти: шари, підкладка, фільтри ================= */
+.leaflet-control-zoom a { display: grid !important; place-items: center; }
+.leaflet-control-zoom .icon { width: 18px; height: 18px; }
+
+.map-dock { display: grid; justify-items: end; gap: var(--s-2); }
+.dock-layers {
+  display: flex; gap: 2px; padding: 3px;
+  background: var(--surface); border-radius: var(--r-pill); box-shadow: var(--shadow-float);
 }
-.layer-toggle-btn span[aria-hidden] { display: none; }
-.layer-toggle-btn:hover:not(:disabled) { color: var(--text); }
-.layer-toggle-btn[aria-pressed="true"] { background: var(--text); color: var(--surface); }
-.layer-toggle-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.dock-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 var(--s-3) 0 10px;
+  border: 0; border-radius: var(--r-pill); background: transparent; color: var(--muted);
+  font: 500 var(--fs-sm)/1 var(--font-body); cursor: pointer; white-space: nowrap;
+  transition: background-color var(--d-fast) ease, color var(--d-fast) ease, transform var(--d-press) var(--ease-out);
+}
+.dock-chip .icon { width: 16px; height: 16px; }
+.dock-chip:hover:not(:disabled) { color: var(--text); }
+.dock-chip:active:not(:disabled) { transform: scale(0.96); }
+.dock-chip[aria-pressed="true"] { background: var(--text); color: var(--surface); }
+.dock-chip:disabled { opacity: 0.45; cursor: not-allowed; }
 
-/* ---------- плаваюча кнопка «Фільтри» ---------- */
-.fire-filters { clear: both; position: relative; }
-.fire-filters-btn {
-  display: flex; align-items: center; gap: var(--s-2); margin-left: auto; min-height: 36px; padding: 0 var(--s-4);
+.dock-row { display: flex; align-items: flex-start; gap: var(--s-2); }
+.dock-base, .fire-filters { position: relative; }
+.dock-btn {
+  display: inline-flex; align-items: center; gap: var(--s-2); min-height: 36px; padding: 0 var(--s-4) 0 var(--s-3);
   border: 0; border-radius: var(--r-pill); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float);
-  font: 600 var(--fs-sm)/1 var(--font-body); cursor: pointer;
-  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) ease;
+  font: 600 var(--fs-sm)/1 var(--font-body); cursor: pointer; white-space: nowrap;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) ease, color var(--d-fast) ease;
 }
-.fire-filters-btn:active { transform: scale(0.97); }
-.fire-filters-btn[aria-expanded="true"] { background: var(--text); color: var(--surface); }
-.fire-filters-count { min-width: 18px; padding: 0 5px; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); font: 600 11px/18px var(--font-body); text-align: center; }
-.fire-filters-panel {
-  position: absolute; right: 0; top: calc(100% + var(--s-2)); width: 288px; max-height: calc(100dvh - 230px); overflow-y: auto;
-  padding: var(--s-1) var(--s-4) var(--s-3);
+.dock-btn .icon { width: 18px; height: 18px; }
+.dock-btn:active { transform: scale(0.97); }
+.dock-btn[aria-expanded="true"] { background: var(--text); color: var(--surface); }
+.fire-filters-count { min-width: 18px; padding: 0 5px; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); font: 600 11px/18px var(--font-body); text-align: center; font-variant-numeric: tabular-nums; }
+
+.dock-pop {
+  position: absolute; right: 0; top: calc(100% + var(--s-2)); z-index: 2;
   background: var(--surface); color: var(--text); border-radius: var(--r-md); box-shadow: var(--shadow-float);
-  font-size: var(--fs-sm); transform-origin: top right; animation: fs-pop-in var(--d-fast) var(--ease-out);
+  font-size: var(--fs-sm);
+}
+.dock-base-pop { display: grid; gap: 2px; width: 196px; padding: var(--s-1); }
+.base-opt {
+  display: flex; align-items: center; gap: var(--s-3); min-height: 44px; padding: var(--s-1) var(--s-2);
+  border: 0; border-radius: var(--r-sm); background: none; color: var(--text); font: 500 var(--fs-sm)/1 var(--font-body);
+  text-align: left; cursor: pointer; transition: background-color var(--d-fast) ease;
+}
+.base-opt:hover { background: var(--sunk); }
+.base-opt[aria-checked="true"] { font-weight: 600; }
+.base-opt[aria-checked="true"]::after { content: ""; width: 8px; height: 8px; margin-left: auto; border-radius: 50%; background: var(--accent); }
+.base-thumb { width: 36px; height: 36px; flex: none; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px oklch(24% 0.05 320 / 0.2); }
+.base-thumb[data-thumb="sat"] {
+  background:
+    radial-gradient(circle at 70% 30%, var(--story-drought-ground) 0 22%, transparent 23%),
+    radial-gradient(circle at 25% 75%, var(--story-regrow-ground) 0 30%, transparent 31%),
+    linear-gradient(135deg, var(--story-alive-ground), var(--story-fire-ground));
+}
+.base-thumb[data-thumb="dark"] {
+  background: linear-gradient(160deg, transparent 46%, var(--ink-2) 47% 52%, transparent 53%), var(--ink);
+}
+.base-thumb[data-thumb="light"] {
+  background: linear-gradient(160deg, transparent 46%, var(--line) 47% 52%, transparent 53%), var(--surface);
+}
+
+.fire-filters-panel {
+  width: 296px; max-height: calc(100dvh - 230px); overflow-y: auto; padding: var(--s-1) var(--s-4) var(--s-3);
 }
 .ff-group { display: grid; gap: var(--s-1); padding: var(--s-3) 0; border-bottom: 1px solid var(--line); }
 .ff-title { color: var(--muted); font-size: var(--fs-xs); margin-bottom: 2px; }
-.ff-group label { display: flex; align-items: center; gap: var(--s-2); min-height: 26px; cursor: pointer; }
-.ff-group input { accent-color: var(--accent); margin: 0; }
-.ff-seg { display: flex; gap: 2px; padding: 2px; background: var(--sunk); border-radius: var(--r-pill); }
-.ff-seg button { flex: 1; min-height: 28px; border: 0; border-radius: var(--r-pill); background: none; color: var(--muted); font: 500 var(--fs-xs)/1 var(--font-body); cursor: pointer; white-space: nowrap; }
-.ff-seg button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px oklch(24% 0.05 320 / 0.14); }
-.ff-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding-top: var(--s-3); color: var(--muted); font-size: var(--fs-xs); }
+.ff-seg > button { padding: 0 var(--s-2); font-size: var(--fs-xs); }
+.ff-seg > button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px oklch(24% 0.05 320 / 0.14); }
+.ff-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); padding-top: var(--s-3); color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .ff-reset { padding: 0; border: 0; background: none; color: var(--accent); font: 600 var(--fs-xs) var(--font-body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.check[hidden], [hidden].fire-filters-panel, .fire-filters-count[hidden] { display: none !important; }
+.check[hidden], [hidden].dock-pop, .fire-filters-count[hidden] { display: none !important; }
 
-/* ---------- телефон ---------- */
+/* координати під курсором — тихий підпис, як на знімку */
+.coords-readout {
+  min-width: 220px; padding: 2px var(--s-2); border-radius: var(--r-sm);
+  background: oklch(97.8% 0.009 335 / 0.85); color: var(--text);
+  font-size: var(--fs-xs); line-height: var(--lh-xs); font-variant-numeric: tabular-nums; white-space: pre; text-align: right;
+}
+.coords-readout:empty { visibility: hidden; }
+
+/* ================= телефон: карта на весь екран, колонка — шторка знизу ================= */
 @media (max-width: 800px) {
   .search { order: 3; display: none; }
-  body[data-page="map"] .search { display: flex; position: absolute; left: var(--s-3); right: var(--s-3); top: calc(var(--topbar-h) + var(--s-2)); max-width: none; }
-  body[data-page="map"] .search input { background: var(--surface); color: var(--text); border-color: var(--line); box-shadow: var(--shadow-float); }
+  body[data-page="map"] .search {
+    display: flex; position: absolute; z-index: 2; left: var(--s-3); right: var(--s-3); top: calc(var(--topbar-h) + var(--s-2)); max-width: none;
+  }
+  body[data-page="map"] .search-icon { color: var(--muted); }
+  body[data-page="map"] .search input {
+    height: 44px; background: var(--surface); color: var(--text); border-color: transparent; box-shadow: var(--shadow-float);
+  }
   body[data-page="map"] .search input::placeholder { color: var(--muted); }
-  .layout { flex-direction: column; height: calc(100dvh - var(--topbar-h)); }
-  #map { flex: none; height: 58%; }
-  .sidebar { width: 100%; flex: 1; border-left: 0; border-top: 1px solid var(--line); }
-  .fire-legend { min-width: 0; max-width: 176px; padding: var(--s-2) var(--s-3); }
-  .fire-filters-panel { width: 260px; max-height: 50dvh; }
-  body[data-page="map"] #map .leaflet-top { top: 52px; }
+  body[data-page="map"] .search button { position: absolute; right: 4px; height: 36px; width: 36px; padding: 0; justify-content: center; }
+  body[data-page="map"] .search-btn-text { display: none; }
+  body[data-page="map"] .search-btn-icon { display: block; }
+
+  .layout { display: block; height: calc(100dvh - var(--topbar-h)); overflow: hidden; }
+  #map { position: absolute; inset: 0; }
+  body[data-page="map"] #map .leaflet-top { top: 60px; }
+  #map .leaflet-bottom { bottom: var(--sheet-peek, 112px); }
+  #map .leaflet-control-attribution { display: none; }
+
+  .sidebar.is-sheet {
+    position: absolute; left: 0; right: 0; top: 0; z-index: 3; height: calc(100% - 64px); width: auto;
+    border: 0; border-radius: 16px 16px 0 0;
+    box-shadow: 0 -1px 0 oklch(24% 0.05 320 / 0.08), 0 -10px 32px -8px oklch(24% 0.05 320 / 0.3);
+    transition: transform calc(var(--d-panel) + var(--d-fast)) var(--ease-drawer);
+    will-change: transform; touch-action: none;
+  }
+  .sidebar.is-sheet.is-dragging { transition: none; }
+  .sidebar.is-sheet:not([data-snap="full"]) { overflow: hidden; }
+  .sidebar.is-sheet[data-snap="full"] { touch-action: pan-y; }
+  .sidebar.is-sheet .sheet-head {
+    display: block; position: sticky; top: 0; z-index: 2; flex: none; padding: var(--s-2) var(--s-5) var(--s-1);
+    background: var(--surface); border-radius: 16px 16px 0 0; cursor: grab; touch-action: none;
+  }
+  .sheet-grabber { display: block; width: 40px; height: 4px; margin: 0 auto var(--s-1); border-radius: 2px; background: var(--line-strong); }
+  .sheet-toggle {
+    display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text);
+    font: 600 var(--fs-lg)/1.2 var(--font-display); font-variation-settings: "FLAR" 40; text-align: left; cursor: pointer;
+  }
+  .sidebar.is-sheet .panel { padding: var(--s-4) var(--s-5) var(--s-5); }
+  /* у «виглядає» видно ручку й підказку; поки точки нема, перша панель — пожежі */
+  body:not(.has-point) .sidebar.is-sheet #point-panel { display: none; }
+  body.has-point .sidebar.is-sheet #fires-panel { order: 10; }
+
+  .fire-legend { width: auto; max-width: 200px; padding: var(--s-2) var(--s-3); }
+  .fl-count { font-size: 1.5rem; }
+  .fire-legend-points, .fl-wind, .fire-legend-source { display: none !important; }
+  .fl-body { margin-top: var(--s-2); }
+
+  /* на телефоні зум — щипком, тож кнопки +/− ховаємо: пульт займає всю ширину */
+  #map .leaflet-control-zoom { display: none; }
+  #map .leaflet-top.leaflet-right { z-index: 1001; left: 0; }
+  #map .leaflet-top.leaflet-right .leaflet-control { margin-left: var(--s-3); }
+  .map-dock { justify-items: end; }
+  .dock-layers { max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none; }
+  .dock-chip { min-height: 36px; }
+  .dock-base-name { display: none; }
+  .dock-btn { min-height: 44px; padding: 0 var(--s-3); }
+  .fire-filters-btn span:not(.fire-filters-count) { display: none; }
+  .fire-filters-panel { position: fixed; left: var(--s-3); right: var(--s-3); top: auto; width: auto; max-height: calc(100dvh - var(--topbar-h) - 260px); }
+  .temp-big { font-size: 3rem; }
+}
+@media (max-width: 800px) and (prefers-reduced-motion: reduce) {
+  .sidebar.is-sheet { transition-duration: var(--d-fast); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wd-arrow { animation: none; }
+  .class-bar .fill { transition: none; }
+  .leaflet-popup.fire-popup-wrap { animation: none; }
 }
