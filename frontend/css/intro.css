@@ -1,2 +1,151 @@
 /* Вступ: 3D-Земля з реальними пожежами, політ до України, перехід у карту.
-   Власник — гілка E (yehor/design-intro). Поки порожньо. */
+   Власник — гілка E (yehor/design-intro). Логіка — js/intro.js, сцена — js/intro-globe.js.
+   Фон — папір сайту (--bg), Земля — темний знімок на ньому: світиться лише вогонь. */
+
+.intro {
+  position: fixed; inset: 0; z-index: 3000;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+  cursor: default;
+  contain: strict;
+}
+html.intro-on, html.intro-on body { overflow: hidden; }
+
+/* сцена на весь екран; до готовності не видно (скан проявляє її, коли сцена готова) */
+.intro-stage { position: absolute; inset: 0; opacity: 0; }
+.intro.is-ready .intro-stage { opacity: 1; }
+.intro-stage .stage-canvas { display: block; width: 100%; height: 100%; }
+/* лінія сканера при появі глобуса — на всю ширину, як смуга знімка */
+.intro-stage.is-scanning::after { height: 1px; }
+
+/* поки сцена вантажиться — тиха лінія сканера в центрі (не спінер) */
+.intro::before {
+  content: ""; position: absolute; left: 50%; top: 50%; width: min(240px, 40vw); height: 1px;
+  translate: -50% 0;
+  background: var(--line);
+  overflow: hidden;
+}
+.intro::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: min(240px, 40vw); height: 1px;
+  translate: -50% 0;
+  background: linear-gradient(to right, transparent, var(--accent), transparent);
+  animation: intro-wait 1.1s var(--ease-in-out) infinite;
+}
+.intro.is-ready::before, .intro.is-ready::after { content: none; }
+@keyframes intro-wait { from { transform: translateX(-60%) scaleX(0.3); } to { transform: translateX(60%) scaleX(0.3); } }
+
+/* логотип — та сама піксельна марка, що в шапці */
+.intro-brand {
+  position: absolute; top: var(--s-5); left: var(--gutter);
+  display: flex; align-items: center; gap: var(--s-2);
+  font: 700 var(--fs-body)/1 var(--font-display);
+  font-variation-settings: "FLAR" 60;
+}
+.intro-brand svg { width: 20px; height: 20px; }
+.intro-brand rect { fill: var(--line); }
+.intro-brand .px-hot { fill: var(--fire-2); }
+
+/* ---------- текст: одне справжнє число ---------- */
+.intro-copy {
+  position: absolute;
+  left: var(--gutter);
+  bottom: clamp(var(--s-8), 12vh, var(--s-10));
+  max-width: min(30ch, 40vw);
+  pointer-events: none;
+  opacity: 0;
+}
+.intro-num {
+  margin: 0;
+  font: 600 var(--fs-display)/0.95 var(--font-display);
+  font-variation-settings: "FLAR" 100, "VOLM" 0;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  min-height: 0.95em;
+}
+.intro-num:not(.has-value) { visibility: hidden; height: 0; min-height: 0; }
+.intro-caption {
+  margin: var(--s-4) 0 0;
+  font: 400 var(--fs-lg)/var(--lh-lg) var(--font-body);
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.intro-num.has-value + .intro-caption { color: var(--text); }
+
+/* поява: підйом на 12 px і прозорість; зникнення — швидше, холоне з розмиттям */
+.intro-copy.is-in {
+  opacity: 1;
+  animation: intro-rise 700ms var(--ease-out) backwards;
+}
+.intro-copy.is-out {
+  opacity: 0; filter: blur(2px);
+  transition: opacity 260ms linear, filter 260ms linear;
+}
+@keyframes intro-rise { from { opacity: 0; transform: translateY(12px); } }
+
+/* ---------- приціл на Україні ---------- */
+.intro-target {
+  position: absolute; left: 0; top: 0;
+  width: 56px; height: 56px; margin: -28px 0 0 -28px;
+  border: 1px solid var(--accent-on-ink);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.intro-target::before, .intro-target::after {
+  content: ""; position: absolute; background: var(--accent-on-ink);
+}
+/* чотири риски прицілу: горизонтальна й вертикальна пари, обрізані в центрі */
+.intro-target::before { left: -10px; right: -10px; top: 50%; height: 1px; clip-path: polygon(0 0, 12px 0, 12px 100%, 0 100%, 0 0, 100% 0, 100% 100%, calc(100% - 12px) 100%, calc(100% - 12px) 0); }
+.intro-target::after { top: -10px; bottom: -10px; left: 50%; width: 1px; clip-path: polygon(0 0, 100% 0, 100% 12px, 0 12px, 0 0, 0 100%, 100% 100%, 100% calc(100% - 12px), 0 calc(100% - 12px)); }
+.intro-target-label {
+  position: absolute; left: calc(100% + 14px); top: 50%; translate: 0 -50%;
+  padding: 2px 8px;
+  border-radius: var(--r-sm);
+  background: var(--ink); color: var(--on-ink);
+  font: 600 var(--fs-sm)/var(--lh-sm) var(--font-body);
+  white-space: nowrap;
+}
+
+/* ---------- «Пропустити»: плаває над сценою, читається і на папері, і на темній площині ---------- */
+.intro-skip {
+  position: absolute; right: var(--gutter); bottom: var(--s-6);
+  display: inline-flex; align-items: center; gap: var(--s-2);
+  min-height: 40px; padding: 0 var(--s-2) 0 var(--s-5);
+  border: 1px solid var(--line-strong); border-radius: var(--r-pill);
+  background: var(--surface); color: var(--text);
+  box-shadow: var(--shadow-float);
+  font: 600 var(--fs-ui)/1 var(--font-body);
+  cursor: pointer;
+  animation: intro-fade 400ms linear 300ms backwards;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) ease;
+}
+.intro-skip kbd {
+  padding: 3px 7px; border-radius: var(--r-sm);
+  background: var(--sunk); color: var(--muted);
+  font: 500 var(--fs-xs)/1 var(--font-body);
+}
+@media (hover: hover) and (pointer: fine) { .intro-skip:hover { background: var(--sunk); } }
+.intro-skip:active { transform: scale(0.97); }
+.intro-skip:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (pointer: coarse) { .intro-skip { min-height: 44px; } .intro-skip kbd { display: none; } .intro-skip { padding: 0 var(--s-5); } }
+@keyframes intro-fade { from { opacity: 0; } }
+
+/* лінія, що веде скан-відкриття карти (поза завісою, бо її обрізає clip-path) */
+.intro-scanline {
+  position: fixed; left: 0; right: 0; top: 0; height: 1px; z-index: 3001;
+  background: var(--accent); box-shadow: 0 0 0 0.5px var(--accent-soft), 0 0 12px var(--accent-soft);
+  opacity: 0; pointer-events: none;
+}
+
+/* ---------- телефон: глобус угорі, текст унизу ---------- */
+@media (max-width: 799px) {
+  .intro-copy { max-width: none; right: var(--gutter); bottom: calc(var(--s-6) + 56px); }
+  .intro-num { font-size: clamp(2.75rem, 14vw, 4.5rem); }
+  .intro-caption { font-size: var(--fs-body); line-height: var(--lh-body); }
+  .intro-skip { left: var(--gutter); right: var(--gutter); justify-content: center; bottom: var(--s-4); }
+}
+
+@media (prefers-reduced-motion: reduce) { .intro { display: none; } }
+.intro-brand.is-out { opacity: 0; transition: opacity 260ms linear; }
