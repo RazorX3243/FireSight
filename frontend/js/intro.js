@@ -175,7 +175,13 @@ window.FS = window.FS || {};
     }
   }
 
-  function mapReady() { return typeof map !== "undefined" && map && map.setView; }
+  // Карта має бути видима (на іншій сторінці на телефоні #map прихована, розмір 0 → NaN у Leaflet).
+  function mapReady() {
+    if (typeof map === "undefined" || !map || !map.setView) return false;
+    if (location.hash && location.hash !== "#") return false;
+    const el = document.getElementById("map");
+    return !!el && el.clientWidth > 0 && el.clientHeight > 0;
+  }
 
   function placeMap(zoom) {
     if (!mapReady()) return;
@@ -229,6 +235,8 @@ window.FS = window.FS || {};
   el.skip.addEventListener("click", (e) => { e.stopPropagation(); skip(); });
   root.addEventListener("click", skip);
   root.addEventListener("wheel", skip, { passive: true });
+  // Перейшли на іншу сторінку під час вступу — просто прибрати завісу.
+  window.addEventListener("hashchange", () => { if (!done) { revealStarted = true; setInert(false); cleanup(); } }, { once: true });
 
   // ---------- копірайт: справжнє число з даних, або чесно «дані недоступні» ----------
   let firesData = null, firesFailed = false;
