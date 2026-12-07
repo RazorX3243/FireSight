@@ -496,6 +496,18 @@ p { margin: 0 0 var(--s-3); }
   .brand-name { font-size: 1.125rem; }
   .nav-pages a { padding: 0 var(--s-2); }
   .page-wrap { padding: var(--s-6) var(--s-4) var(--s-9); }
+  .nav-pages { flex: 1 1 auto; min-width: 0; }
+}
+/* Вузький телефон: від знака лишається лише піктограма, меню вміщається повністю;
+   якщо ні (великий шрифт у системі) — край меню м'яко тане, натякаючи на прокрутку. */
+@media (max-width: 480px) {
+  .topbar { gap: var(--s-2); padding: 0 var(--s-2) 0 var(--s-3); }
+  .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .nav-pages { gap: 0; }
+  .nav-pages a { padding: 0 6px; font-size: 0.875rem; }
+  /* Стан супутника на вузькому екрані дублює легенда карти («оновлено о …»). */
+  .topbar .status { display: none; }
+  .nav-pages.is-overflowing { mask-image: linear-gradient(90deg, #000 85%, transparent); }
   .topbar { position: sticky; top: 0; }
   #pages { position: static; overflow: visible; }
   body:not([data-page="map"]) .layout { display: none; }

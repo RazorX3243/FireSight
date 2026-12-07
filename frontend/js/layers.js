@@ -140,13 +140,3 @@ const CoordsReadout = L.Control.extend({
   },
 });
 if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) new CoordsReadout().addTo(map);
-
-// Нові модулі гілки карти підключаються звідси (index.html — спільний файл основи):
-// вітер (js/wind.js) і шторка на телефоні (js/sheet.js). Порядок не важливий: обидва чекають готову карту.
-for (const src of ["js/wind.js", "js/sheet.js"]) {
-  if (document.querySelector(`script[src="${src}"]`)) continue;
-  const s = document.createElement("script");
-  s.src = src;
-  s.async = false;
-  document.body.appendChild(s);
-}

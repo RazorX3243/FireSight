@@ -41,7 +41,9 @@ function placeNavIndicator() {
   navIndicator.style.opacity = "1";
   navIndicator.style.transform = `translateX(${active.offsetLeft}px) scaleX(${active.offsetWidth / 100})`;
   // Пункт меню мусить бути видимим, якщо меню прокручується на телефоні.
-  if (pagesNav.scrollWidth > pagesNav.clientWidth) active.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const overflowing = pagesNav.scrollWidth > pagesNav.clientWidth + 1;
+  pagesNav.classList.toggle("is-overflowing", overflowing);
+  if (overflowing) active.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 window.addEventListener("resize", placeNavIndicator);
 document.fonts?.ready.then(placeNavIndicator);
