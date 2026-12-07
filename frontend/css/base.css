@@ -126,7 +126,8 @@ body {
   text-rendering: optimizeLegibility;
 }
 ::selection { background: var(--accent); color: var(--on-accent); }
-img, svg, canvas, video { display: block; max-width: 100%; }
+img, video { max-width: 100%; }
+.leaflet-container img, .leaflet-container canvas, .leaflet-container svg { max-width: none !important; }
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--accent); text-underline-offset: 3px; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
