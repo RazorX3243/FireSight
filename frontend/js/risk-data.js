@@ -26,7 +26,8 @@ const RISK_LEVELS = [
   { key: "extreme",   min: 80, label: "Надзвичайний", color: "#c03aff" },
 ];
 
-// Плавна шкала кольорів для смуги в панелі, шару на карті і легенди: колір рівня починається з його нижньої межі.
+// Кольори тут — лише запас: js/tokens.js (applyRiskTokens) одразу замінює їх на --risk-1…5 з base.css.
+// Плавна шкала кольорів (лишилась для сумісності; панель, шар і легенда тепер показують рівні сходинками).
 const RISK_GRADIENT_STOPS = [
   ...RISK_LEVELS.map((l) => [l.min, l.color]),
   [100, RISK_LEVELS[RISK_LEVELS.length - 1].color],
@@ -45,6 +46,9 @@ function riskLevel(score) {
 function riskLevelByKey(key, score) {
   return RISK_LEVELS.find((l) => l.key === key) || riskLevel(score);
 }
+
+// Номер рівня 1…5 (для .risk-swatch[data-level] і цифри поруч із назвою).
+function riskLevelNumber(level) { return RISK_LEVELS.indexOf(level) + 1; }
 
 function clamp01(x) { return Math.min(1, Math.max(0, x)); }
 
