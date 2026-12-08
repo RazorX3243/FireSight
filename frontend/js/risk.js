@@ -262,17 +262,20 @@ async function loadRisk(lat, lon) {
     riskPanel.classList.remove("is-busy");
     if (risk.sea) {
       riskData = null;
+      window.fsForecastPaintRisk?.();
       return renderRiskMessage("Тут море", "Ризику лісової пожежі немає. Оберіть точку на суходолі.");
     }
     const fresh = !riskView;
     if (fresh) buildRiskView();
     riskData = risk;
+    window.fsForecastPaintRisk?.();
     // Новий каркас: дати браузеру намалювати «нульовий» стан, щоб стовпчики й смужки виросли.
     if (fresh) requestAnimationFrame(() => requestAnimationFrame(() => { if (riskData === risk) updateRiskView(risk); }));
     else updateRiskView(risk);
   } catch (err) {
     if (requestId !== riskRequestId) return;
     riskData = null;
+    window.fsForecastPaintRisk?.();
     renderRiskMessage("Не вдалося отримати ризик", err.message, true);
   }
 }

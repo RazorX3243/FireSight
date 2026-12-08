@@ -45,7 +45,7 @@ function forecastLongLabel(day) {
 // Повзунок показується разом із шаром ризику (його додає і прибирає risk-layer.js).
 // Йому потрібно знати, коли шар домалював новий день, щоб «програвання» не бігло попереду картинки:
 // для цього шар передає функцію whenReady(day) → Promise.
-// «Програти тиждень» — як кіно: шкала між днями біжить рівно за час показу дня, шар перехресно згасає.
+// «Програти тиждень» — як кіно: у світлому кадрі біжить смужка рівно за час показу дня, шар перехресно згасає.
 let forecastPlaying = false;
 
 const ForecastControl = L.Control.extend({
@@ -55,22 +55,28 @@ const ForecastControl = L.Control.extend({
     const box = L.DomUtil.create("div", "forecast-control");
     box.setAttribute("role", "group");
     box.setAttribute("aria-label", "Прогноз ризику на 7 днів");
+    // Тиждень як кіноплівка: сім кадрів-днів, світлий кадр їде до вибраного дня.
+    // Якщо на карті обрано точку, під датою — зразок рівня ризику в ній на цей день.
     const ticks = Array.from({ length: FORECAST_DAYS }, (_, day) =>
       `<button type="button" class="fc-tick" data-day="${day}" aria-pressed="false" aria-label="${forecastLongLabel(day)}">
-         <span>${forecastShortLabel(day)}</span><span>${forecastDate(day).getDate()}</span>
+         <span class="fc-wd">${forecastShortLabel(day)}</span><span class="fc-num">${forecastDate(day).getDate()}</span><span class="fc-risk"></span>
        </button>`).join("");
     box.innerHTML = `
-      <button type="button" class="fc-play"></button>
-      <div class="fc-main">
+      <div class="fc-head">
+        <button type="button" class="fc-play"></button>
         <div class="fc-label" aria-live="polite"><span></span></div>
-        <div class="fc-track"><div class="fc-rail"><span></span></div><div class="fc-ticks">${ticks}</div></div>
-      </div>`;
+        <span class="fc-where"></span>
+      </div>
+      <div class="fc-strip"><div class="fc-frame"><i></i></div>${ticks}</div>`;
 
     this.playButton = box.querySelector(".fc-play");
     this.label = box.querySelector(".fc-label");
-    this.fill = box.querySelector(".fc-rail > span");
+    this.frame = box.querySelector(".fc-frame");
+    this.fill = box.querySelector(".fc-frame > i");
+    this.where = box.querySelector(".fc-where");
     this.tickButtons = [...box.querySelectorAll(".fc-tick")];
     this.shownDay = null;
+    window.fsForecastPaintRisk = () => this.paintRisk();
 
     for (const tick of this.tickButtons) {
       tick.addEventListener("click", () => { this.stop(); setForecastDay(tick.dataset.day); });
@@ -90,6 +96,7 @@ const ForecastControl = L.Control.extend({
     forecastListeners.push(this.onDayChange);
     this.refreshPlay();
     this.refresh(forecastDay);
+    this.paintRisk();
     return box;
   },
 
@@ -97,6 +104,22 @@ const ForecastControl = L.Control.extend({
     this.stop();
     const i = forecastListeners.indexOf(this.onDayChange);
     if (i >= 0) forecastListeners.splice(i, 1);
+    if (window.fsForecastPaintRisk) window.fsForecastPaintRisk = null;
+  },
+
+  // Рівень ризику в обраній точці на кожен день (з панелі ризику), інакше — нічого.
+  paintRisk() {
+    if (!this.tickButtons) return;
+    const data = typeof riskData !== "undefined" ? riskData : null;
+    this.where.textContent = data ? "ризик у точці" : "";
+    this.tickButtons.forEach((tick, i) => {
+      const slot = tick.querySelector(".fc-risk");
+      const f = data?.forecast?.[i];
+      const score = i === 0 && data ? data.score : f?.score;
+      if (score == null) { slot.replaceChildren(); return; }
+      const lvl = riskLevelNumber(riskLevelByKey(i === 0 ? data.level : f.level, score));
+      slot.innerHTML = `<span class="risk-swatch" data-level="${lvl}" title="Рівень ${lvl} з 5"></span>`;
+    });
   },
 
   refresh(day) {
@@ -104,11 +127,9 @@ const ForecastControl = L.Control.extend({
       tick.setAttribute("aria-pressed", String(i === day));
       tick.classList.toggle("is-past", i < day);
     });
-    // Під час програвання шкала вже біжить до цього дня сама (див. play), інакше — їде за --ease-in-out.
-    if (!this.playing) {
-      this.fill.style.transition = "";
-      this.fill.style.transform = `scaleX(${day / (FORECAST_DAYS - 1)})`;
-    }
+    // Світлий кадр переїжджає на вибраний день (--ease-in-out); смужка в ньому — час показу дня під час програвання.
+    this.frame.style.transform = `translateX(${day * 100}%)`;
+    if (!this.playing) { this.fill.style.transition = "none"; this.fill.style.transform = "scaleX(0)"; }
     this.setLabel(day);
   },
 
@@ -148,10 +169,12 @@ const ForecastControl = L.Control.extend({
     const whenReady = this.options.whenReady || (() => Promise.resolve());
     while (this.playRun === run) {
       // Шкала біжить до наступного дня рівно за час показу (linear), як таймлайн у плеєрі.
-      const target = Math.min(FORECAST_DAYS - 1, forecastDay + 1);
       if (!FS.motion.reduced) {
+        this.fill.style.transition = "none";
+        this.fill.style.transform = "scaleX(0)";
+        void this.fill.offsetWidth;
         this.fill.style.transition = `transform ${FORECAST_PLAY_INTERVAL}ms linear`;
-        this.fill.style.transform = `scaleX(${target / (FORECAST_DAYS - 1)})`;
+        this.fill.style.transform = "scaleX(1)";
       }
       // Чекаємо і паузу, і поки шар домалює поточний день, — що довше.
       await Promise.all([whenReady(forecastDay), new Promise((r) => setTimeout(r, FORECAST_PLAY_INTERVAL))]);

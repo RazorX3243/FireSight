@@ -117,41 +117,50 @@
 
 /* ================= повзунок прогнозу на карті ================= */
 .forecast-control {
-  width: 372px; padding: var(--s-3) var(--s-4) var(--s-3) var(--s-3);
-  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s-3);
+  width: 400px; padding: var(--s-3);
   background: var(--surface); color: var(--text); border-radius: var(--r-md); box-shadow: var(--shadow-float);
-  font-size: var(--fs-xs);
 }
+.fc-head { display: flex; align-items: center; gap: var(--s-3); margin-bottom: var(--s-3); }
 .fc-play, .sim-play {
   display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0;
   border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); cursor: pointer;
   transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) ease;
 }
+.fc-play { background: var(--ink); color: var(--on-ink); }
 .fc-play .icon, .sim-play .icon { width: 18px; height: 18px; }
-@media (hover: hover) and (pointer: fine) { .fc-play:hover, .sim-play:hover { background: var(--accent-hover); } }
+@media (hover: hover) and (pointer: fine) { .sim-play:hover { background: var(--accent-hover); } .fc-play:hover { background: var(--ink-2); } }
 .fc-play:active, .sim-play:active { transform: scale(0.95); }
 .fc-play:focus-visible, .sim-play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.fc-label { position: relative; height: 20px; overflow: hidden; font: 600 var(--fs-ui)/20px var(--font-display); white-space: nowrap; }
+.fc-label {
+  position: relative; flex: 1; min-width: 0; height: 26px; overflow: hidden;
+  font: 600 var(--fs-lg)/26px var(--font-display); font-variation-settings: "FLAR" 60; letter-spacing: -0.01em; white-space: nowrap;
+}
 .fc-label span { position: absolute; inset: 0; overflow: hidden; text-overflow: ellipsis; }
-.fc-track { position: relative; margin-top: var(--s-2); }
-.fc-rail { position: absolute; left: 14px; right: 14px; top: 6px; height: 2px; background: var(--sunk); border-radius: 2px; overflow: hidden; }
-.fc-rail > span { position: absolute; inset: 0; background: var(--text); transform-origin: left; transform: scaleX(0); transition: transform var(--d-panel) var(--ease-in-out); }
-.fc-ticks { position: relative; display: flex; justify-content: space-between; }
+.fc-where { flex: none; color: var(--muted); font-size: var(--fs-xs); }
+
+/* стрічка з 7 кадрів; темний кадр — вибраний день, він переїжджає трансформом */
+.fc-strip { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-radius: var(--r-sm); background: var(--sunk); }
+.fc-frame {
+  position: absolute; top: 0; bottom: 0; left: 0; width: calc(100% / 7); overflow: hidden;
+  border-radius: var(--r-sm); background: var(--ink); pointer-events: none;
+  transition: transform var(--d-panel) var(--ease-in-out);
+}
+.fc-frame i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--accent-on-ink); transform-origin: left; transform: scaleX(0); }
 .fc-tick {
-  display: grid; justify-items: center; gap: 1px; width: 28px; padding: 0; border: 0; background: none;
-  color: var(--muted); font: 400 10px/1.2 var(--font-body); font-variant-numeric: tabular-nums; cursor: pointer;
+  position: relative; display: grid; justify-items: center; gap: 2px; min-height: 64px; padding: var(--s-2) 0;
+  border: 0; background: none; color: var(--muted); cursor: pointer;
+  font: 500 var(--fs-xs)/1.1 var(--font-body); font-variant-numeric: tabular-nums;
   transition: color var(--d-fast) ease;
 }
-.fc-tick::before {
-  content: ""; width: 8px; height: 8px; margin: 3px 0 4px; border-radius: 50%;
-  background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line-strong);
-  transition: transform var(--d-base) var(--ease-out), background-color var(--d-fast) ease, box-shadow var(--d-fast) ease;
-}
-.fc-tick.is-past::before { background: var(--text); box-shadow: inset 0 0 0 1.5px var(--text); }
-.fc-tick[aria-pressed="true"] { color: var(--text); font-weight: 600; }
-.fc-tick[aria-pressed="true"]::before { background: var(--text); box-shadow: inset 0 0 0 1.5px var(--text), 0 0 0 3px var(--surface), 0 0 0 4.5px var(--text); transform: scale(1.15); }
-@media (hover: hover) and (pointer: fine) { .fc-tick:hover { color: var(--text); } }
-.fc-tick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-sm); }
+.fc-num { font: 600 1.375rem/1 var(--font-display); font-variation-settings: "FLAR" 100; color: var(--text); transition: color var(--d-fast) ease; }
+.fc-tick.is-past .fc-num { color: var(--muted); }
+.fc-tick[aria-pressed="true"], .fc-tick[aria-pressed="true"] .fc-num { color: var(--on-ink); }
+.fc-tick[aria-pressed="true"] .fc-wd { color: var(--on-ink-muted); }
+.fc-risk { display: block; height: 8px; }
+.fc-risk .risk-swatch { display: block; width: 20px; height: 8px; border-radius: 2px; }
+.fc-tick[aria-pressed="true"] .fc-risk .risk-swatch { box-shadow: 0 0 0 1px var(--on-ink-muted); }
+@media (hover: hover) and (pointer: fine) { .fc-tick:not([aria-pressed="true"]):hover .fc-num { color: var(--text); } .fc-tick:hover { color: var(--text); } }
+.fc-tick:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-sm); }
 
 /* ================= легенда шару ризику ================= */
 .risk-legend {
@@ -259,16 +268,19 @@
   .rl-levels li { grid-template-columns: 20px auto; gap: 3px; }
   .rl-levels .rl-range, .rl-levels .rl-name, .rl-hover { display: none; }
   .rl-levels .risk-swatch { width: 20px; height: 12px; }
-  .forecast-control { width: calc(100vw - 24px); max-width: 360px; padding: var(--s-2) var(--s-3) var(--s-2) var(--s-2); gap: var(--s-2); }
+  .forecast-control { width: calc(100vw - 24px); max-width: 380px; padding: var(--s-2); }
+  .fc-head { margin-bottom: var(--s-2); }
   .fc-play { width: 40px; height: 40px; }
-  .fc-tick { width: 26px; }
+  .fc-label { font-size: var(--fs-ui); }
+  .fc-tick { min-height: 56px; }
+  .fc-num { font-size: 1.125rem; }
   .rp-score-num { font-size: 4.5rem; }
 }
 
 /* ================= менше руху ================= */
 @media (prefers-reduced-motion: reduce) {
   .rp-scale .risk-swatch, .rp-marker-track, .rp-factor-bar > span, .rp-day-col, .rp-day-col .risk-swatch,
-  .fc-rail > span, .fc-tick::before { transition: none; }
+  .fc-frame { transition: none; }
   .rp-scale .risk-swatch.is-on { transform: none; }
   .rp-day[aria-pressed="true"] .rp-day-col { transform: none; }
   .sim-ignition i { animation: none; opacity: 0; }
