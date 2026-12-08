@@ -120,7 +120,9 @@
   width: 400px; padding: var(--s-3);
   background: var(--surface); color: var(--text); border-radius: var(--r-md); box-shadow: var(--shadow-float);
 }
-.fc-head { display: flex; align-items: center; gap: var(--s-3); margin-bottom: var(--s-3); }
+/* дата на всю ширину; «ризик у точці» — другим рядком під нею, щоб дата не обрізалася */
+.fc-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--s-3); margin-bottom: var(--s-3); }
+.fc-head .fc-play { grid-row: span 2; }
 .fc-play, .sim-play {
   display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0;
   border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); cursor: pointer;
@@ -136,7 +138,8 @@
   font: 600 var(--fs-lg)/26px var(--font-display); font-variation-settings: "FLAR" 60; letter-spacing: -0.01em; white-space: nowrap;
 }
 .fc-label span { position: absolute; inset: 0; overflow: hidden; text-overflow: ellipsis; }
-.fc-where { flex: none; color: var(--muted); font-size: var(--fs-xs); }
+.fc-where { grid-column: 2; color: var(--muted); font-size: var(--fs-xs); line-height: 1.2; }
+.fc-where:empty { display: none; }
 
 /* стрічка з 7 кадрів; темний кадр — вибраний день, він переїжджає трансформом */
 .fc-strip { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-radius: var(--r-sm); background: var(--sunk); }
