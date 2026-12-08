@@ -1,31 +1,128 @@
-// Симуляція «Що, якщо загориться тут?»: кнопка у вікні точки на карті, панель з вибором годин і таймлайном,
-// клітинки вогню на карті. Дані — з simulation-data.js (бекенд /api/simulate або заглушка).
+// Симуляція «Що, якщо загориться тут?»: кнопка у вікні точки на карті, панель-плеєр і вогонь на карті.
+// Дані — з simulation-data.js (бекенд /api/simulate або заглушка).
+//
+// Як кіно (DESIGN.md §6 п. 9): час іде плавно, не стрибками по годинах. Фронт спалахує світлим (--sim-new),
+// горить (--sim-burning), а позаду холоне до згарища (--sim-burned). Те саме видно в 3D-сцені (sim-3d.js)
+// і на карті (власний canvas-шар: тисячі клітинок перемальовуються за кадр без L.rectangle).
 
-const SIM_BURN_HOURS = 2;        // скільки годин клітинка «горить», перш ніж стати згарищем
-const SIM_PLAY_TOTAL_MS = 6000;  // скільки триває програвання всього таймлайну
+const SIM_BURN_HOURS = 2;       // скільки годин клітинка горить, перш ніж почати холонути
+const SIM_COOL_HOURS = 3;       // за скільки годин згарище остаточно «холоне»
+const SIM_PLAY_TOTAL_MS = 7000; // скільки триває програвання всього таймлайну
 
 const simPanel = document.getElementById("sim-panel");
-const SIM_PANEL_EMPTY = simPanel.innerHTML;
 
 map.createPane("simPane");
 map.getPane("simPane").style.zIndex = 380;          // над шаром ризику (350), під маркерами (400)
 map.getPane("simPane").style.pointerEvents = "none"; // кліки проходять на карту
-const simRenderer = L.canvas({ pane: "simPane", padding: 0.3 });
-
-const SIM_STYLES = {
-  future:  { stroke: false, fillOpacity: 0 },
-  new:     { stroke: false, fillColor: "#ffd23f", fillOpacity: 0.95 }, // щойно спалахнуло
-  burning: { stroke: false, fillColor: "#ff5a1f", fillOpacity: 0.9 },
-  burned:  { stroke: false, fillColor: "#4a1a12", fillOpacity: 0.8 },
-};
 
 let simHours = SIM_DEFAULT_HOURS;
 let simPoint = null;     // { lat, lon } — де «підпалили»
 let sim = null;          // поточний результат + підготовлені дані
 let simRequestId = 0;
-let simPlayTimer = null;
 let simLayer = null;
 let simMarker = null;
+let simView = null;      // вузли панелі
+let simScene = null;     // 3D-сцена (js/sim-3d.js)
+let simPlay = null;      // { raf, start, from } під час програвання
+
+// ---------- кольори стану клітинки за віком (години від займання) ----------
+
+const simColors = () => ({
+  fresh: FS.rgb("sim-new"), burning: FS.rgb("sim-burning"), burned: FS.rgb("sim-burned"), glow: FS.rgb("fire-3"),
+});
+const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+// → [r, g, b, alpha] або null, якщо клітинка ще не загорілась.
+function simCellColor(age, c) {
+  if (age < 0) return null;
+  if (age < 0.6) return [...c.fresh, 0.95];
+  if (age < SIM_BURN_HOURS) return [...mix(c.fresh, c.burning, (age - 0.6) / (SIM_BURN_HOURS - 0.6)), 0.92];
+  const t = Math.min(1, (age - SIM_BURN_HOURS) / SIM_COOL_HOURS);
+  return [...mix(c.burning, c.burned, t), 0.92 - 0.12 * t];
+}
+
+// ---------- шар на карті: одне полотно, клітинки за поточним часом ----------
+
+const SimCanvasLayer = L.Layer.extend({
+  initialize(simData) { this.sim = simData; this.hour = 0; },
+
+  onAdd(map) {
+    this._canvas = L.DomUtil.create("canvas", "sim-canvas leaflet-zoom-animated");
+    map.getPane("simPane").appendChild(this._canvas);
+    map.on("moveend zoomend resize viewreset", this._reset, this);
+    map.on("zoomanim", this._animateZoom, this);
+    this._reset();
+  },
+
+  onRemove(map) {
+    map.off("moveend zoomend resize viewreset", this._reset, this);
+    map.off("zoomanim", this._animateZoom, this);
+    this._canvas.remove();
+  },
+
+  setHour(hour) { this.hour = hour; this._draw(); },
+
+  _reset() {
+    const map = this._map;
+    const size = map.getSize();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this._topLeft = map.containerPointToLatLng([0, 0]);
+    L.DomUtil.setPosition(this._canvas, map.containerPointToLayerPoint([0, 0]));
+    this._canvas.width = Math.round(size.x * dpr);
+    this._canvas.height = Math.round(size.y * dpr);
+    this._canvas.style.width = `${size.x}px`;
+    this._canvas.style.height = `${size.y}px`;
+    this._dpr = dpr;
+    // Проєкція клітинок для поточного зуму: [x, y] у пікселях світу.
+    const zoom = map.getZoom();
+    if (this._zoom !== zoom) {
+      this._zoom = zoom;
+      const s = this.sim;
+      this._xy = new Float64Array(s.cells.length * 2);
+      s.cells.forEach((c, i) => { const p = map.project([c.lat, c.lon], zoom); this._xy[i * 2] = p.x; this._xy[i * 2 + 1] = p.y; });
+      const a = map.project([s.lat + s.halfLat, s.lon - s.halfLon], zoom), b = map.project([s.lat - s.halfLat, s.lon + s.halfLon], zoom);
+      this._cw = Math.max(1.5, b.x - a.x); this._ch = Math.max(1.5, b.y - a.y);
+    }
+    this._draw();
+  },
+
+  _animateZoom(e) {
+    const map = this._map;
+    const scale = map.getZoomScale(e.zoom);
+    const offset = map._latLngToNewLayerPoint(this._topLeft, e.zoom, e.center);
+    L.DomUtil.setTransform(this._canvas, offset, scale);
+  },
+
+  _draw() {
+    if (!this._map || !this._xy) return;
+    const ctx = this._canvas.getContext("2d");
+    const dpr = this._dpr;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this._canvas.width, this._canvas.height);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const origin = this._map.getPixelBounds().min;
+    const cells = this.sim.cells, xy = this._xy, hour = this.hour, w = this._cw, h = this._ch;
+    const colors = simColors();
+    const front = [];
+    // Клітинки відсортовані за часом займання: як тільки наступна ще не горить — далі можна не дивитися.
+    for (let i = 0; i < cells.length; i++) {
+      const age = hour - cells[i].t;
+      if (age < 0) break;
+      const col = simCellColor(age, colors);
+      const x = xy[i * 2] - origin.x - w / 2, y = xy[i * 2 + 1] - origin.y - h / 2;
+      ctx.fillStyle = `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${col[3]})`;
+      ctx.fillRect(x, y, w + 0.5, h + 0.5);
+      if (age < 0.8) front.push(x, y);
+    }
+    // Фронт світиться: м'який ореол навколо щойно спалахнулих клітинок (світиться лише вогонь).
+    if (front.length) {
+      const [r, g, b] = colors.glow;
+      ctx.fillStyle = `rgba(${r},${g},${b},0.28)`;
+      const pad = Math.max(1.5, Math.min(w, h) * 0.6);
+      for (let i = 0; i < front.length; i += 2) ctx.fillRect(front[i] - pad, front[i + 1] - pad, w + pad * 2, h + pad * 2);
+    }
+  },
+});
 
 // ---------- вікно точки на карті ----------
 
@@ -35,10 +132,10 @@ onPointSelected(({ lat, lon, fire, popup }) => {
   const box = document.createElement("div");
   box.className = "sim-popup";
   box.innerHTML = `
-    <button type="button" class="sim-popup-btn">${fire ? "Як пошириться ця пожежа?" : "Що, якщо загориться тут?"}</button>
+    <button type="button" class="btn sim-popup-btn">${FS.icon("flame", "icon-sm")}${fire ? "Як пошириться ця пожежа?" : "Що, якщо загориться тут?"}</button>
     <div class="sim-popup-hint">${isLand(lat, lon)
       ? "Покаже, як вогонь пошириться за вітром"
-      : "Схоже, тут вода — результат буде умовним"}</div>`;
+      : "Схоже, тут вода, результат буде умовним"}</div>`;
   box.querySelector("button").addEventListener("click", () => {
     map.closePopup();
     runSimulation(lat, lon);
@@ -54,11 +151,47 @@ onPointSelected(({ lat, lon, fire, popup }) => {
     popup.setContent(wrapper);
     return;
   }
-  L.popup({ className: "sim-popup-wrap", offset: [0, -6], autoPanPadding: [40, 40] })
+  const place = popupPlacement(L.latLng(lat, lon), 90);
+  L.popup({ className: `sim-popup-wrap${place.className}`, autoPan: place.autoPan, offset: [0, -6], autoPanPaddingTopLeft: [40, 120], autoPanPaddingBottomRight: [40, 40] })
     .setLatLng([lat, lon])
     .setContent(box)
     .openOn(map);
 });
+
+// ---------- стани панелі ----------
+
+function simHead(extra = "") {
+  return `<div class="bp-head"><h2>Симуляція пожежі</h2>${extra}</div>`;
+}
+
+function renderSimEmpty() {
+  simView = null;
+  simPanel.classList.remove("is-busy");
+  simPanel.innerHTML = `${simHead()}
+    <div class="bp-body"><div class="empty-state">
+      <b>Що, якщо загориться тут?</b>
+      Клікніть на карті й натисніть цю кнопку у вікні точки. Покажемо, як вогонь пошириться за справжнім вітром за 6–48 годин.
+    </div></div>`;
+}
+
+function renderSimMessage(title, text, retry) {
+  simView = null;
+  simPanel.classList.remove("is-busy");
+  simPanel.innerHTML = `${simHead()}
+    <div class="bp-body"><div class="empty-state"><b>${escapeHtml(title)}</b>${escapeHtml(text)}
+      ${retry ? `<button type="button" class="btn-quiet bp-retry" data-action="retry">Спробувати ще</button>` : ""}
+    </div></div>`;
+  FS.motion.scanIn(simPanel.querySelector(".bp-body"));
+}
+
+function renderSimLoading(hours) {
+  if (simView) { simPanel.classList.add("is-busy"); return; }
+  simPanel.innerHTML = `${simHead()}
+    <div class="bp-body" aria-busy="true">
+      <div class="skeleton" style="aspect-ratio:16/10;border-radius:var(--r-md)"></div>
+      <p class="muted" style="margin-top:var(--s-3)">Моделюємо ${hours} год поширення вогню…</p>
+    </div>`;
+}
 
 // ---------- запуск ----------
 
@@ -68,7 +201,7 @@ async function runSimulation(lat, lon, hours = simHours) {
   simHours = hours;
   const requestId = ++simRequestId;
 
-  simPanel.innerHTML = `<h2>Симуляція пожежі</h2><p class="muted">Моделюємо ${hours} год поширення вогню…</p>`;
+  renderSimLoading(hours);
   scrollSidebarToSimPanel();
   try {
     const result = await fetchSimulation(lat, lon, hours);
@@ -80,7 +213,7 @@ async function runSimulation(lat, lon, hours = simHours) {
     playSim();
   } catch (err) {
     if (requestId !== simRequestId) return;
-    simPanel.innerHTML = `<h2>Симуляція пожежі</h2><p class="error">Не вдалося змоделювати: ${escapeHtml(err.message)}</p>`;
+    renderSimMessage("Не вдалося змоделювати", err.message, true);
   }
 }
 
@@ -89,14 +222,14 @@ function scrollSidebarToSimPanel() {
   const sidebar = simPanel.closest(".sidebar");
   if (!sidebar) return;
   const top = sidebar.scrollTop + simPanel.getBoundingClientRect().top - sidebar.getBoundingClientRect().top - 12;
-  sidebar.scrollTo({ top, behavior: "smooth" });
+  sidebar.scrollTo({ top, behavior: FS.motion.reduced ? "auto" : "smooth" });
 }
 
 // Сортуємо клітинки за часом і заздалегідь рахуємо площу та відстань фронту для кожної години.
 function prepareSimulation(result) {
   const hours = Math.max(1, Math.round(result.hours));
   const cells = result.cells
-    .map(([lat, lon, t]) => ({ lat, lon, t: Number(t) || 0, state: null }))
+    .map(([lat, lon, t]) => ({ lat, lon, t: Number(t) || 0 }))
     .sort((a, b) => a.t - b.t);
   const cellHa = (result.cell_size_m * result.cell_size_m) / 10000;
   const kmPerDegLat = 111.32;
@@ -120,31 +253,25 @@ function prepareSimulation(result) {
   const cellKm = result.cell_size_m / 1000;
   const heading = shiftKm > cellKm ? (Math.atan2(sx, sy) * 180 / Math.PI + 360) % 360 : null;
 
-  return { ...result, hours, cells, areaHa, frontKm, heading, hour: 0, kmPerDegLat, kmPerDegLon };
+  return {
+    ...result, hours, cells, areaHa, frontKm, heading, hour: 0, kmPerDegLat, kmPerDegLon, cellHa,
+    halfLat: result.cell_size_m / 2000 / kmPerDegLat, halfLon: result.cell_size_m / 2000 / kmPerDegLon,
+  };
 }
 
 // ---------- карта ----------
 
 function drawSimulation() {
   clearSimMap();
-  const halfLat = sim.cell_size_m / 2000 / sim.kmPerDegLat;
-  const halfLon = sim.cell_size_m / 2000 / sim.kmPerDegLon;
-  simLayer = L.layerGroup();
-  for (const c of sim.cells) {
-    c.state = "future";
-    c.rect = L.rectangle([[c.lat - halfLat, c.lon - halfLon], [c.lat + halfLat, c.lon + halfLon]],
-      { ...SIM_STYLES.future, renderer: simRenderer, interactive: false });
-    simLayer.addLayer(c.rect);
-  }
-  simLayer.addTo(map);
+  simLayer = new SimCanvasLayer(sim).addTo(map);
   simMarker = L.marker([sim.lat, sim.lon], {
-    icon: L.divIcon({ className: "sim-ignition", html: "", iconSize: [24, 24] }),
+    icon: L.divIcon({ className: "sim-ignition", html: "<i></i>", iconSize: [24, 24] }),
     interactive: false,
     keyboard: false,
   }).addTo(map);
 
   const bounds = L.latLngBounds(sim.cells.map((c) => [c.lat, c.lon])).pad(0.25);
-  if (bounds.isValid()) map.fitBounds(bounds, { maxZoom: 13 });
+  if (bounds.isValid()) map.flyToBounds(bounds, { maxZoom: 13, duration: FS.motion.reduced ? 0 : 0.9 });
 }
 
 function clearSimMap() {
@@ -153,22 +280,18 @@ function clearSimMap() {
   simLayer = simMarker = null;
 }
 
-function cellState(cell, hour) {
-  if (cell.t > hour) return "future";
-  const age = hour - cell.t;
-  if (age < 1) return "new";
-  if (age < SIM_BURN_HOURS) return "burning";
-  return "burned";
+// Між годинами площа й фронт інтерполюються, тож цифри теж «їдуть» плавно.
+function simAt(arr, hour) {
+  const i = Math.floor(hour), t = hour - i;
+  return i >= arr.length - 1 ? arr[arr.length - 1] : arr[i] + (arr[i + 1] - arr[i]) * t;
 }
 
 function setSimHour(hour) {
   if (!sim) return;
-  hour = Math.max(0, Math.min(sim.hours, Math.round(Number(hour) || 0)));
+  hour = Math.max(0, Math.min(sim.hours, Number(hour) || 0));
   sim.hour = hour;
-  for (const c of sim.cells) {
-    const state = cellState(c, hour);
-    if (state !== c.state) { c.state = state; c.rect.setStyle(SIM_STYLES[state]); } // оновлюємо лише змінені
-  }
+  simLayer?.setHour(hour);
+  simScene?.setHour(hour);
   refreshSimPanel();
 }
 
@@ -178,27 +301,35 @@ function playSim() {
   if (!sim) return;
   stopSimPlay();
   if (sim.hour >= sim.hours) setSimHour(0);
-  const step = Math.max(80, Math.min(600, SIM_PLAY_TOTAL_MS / sim.hours));
-  simPlayTimer = setInterval(() => {
-    if (!sim || sim.hour >= sim.hours) return stopSimPlay();
-    setSimHour(sim.hour + 1);
-  }, step);
+  const msPerHour = SIM_PLAY_TOTAL_MS / sim.hours;
+  // Без руху — крок у годину раз на пів секунди; інакше — плавний час.
+  const play = { from: sim.hour, start: performance.now(), raf: 0 };
+  simPlay = play;
+  const tick = (now) => {
+    if (simPlay !== play || !sim) return;
+    const raw = play.from + (now - play.start) / msPerHour;
+    const hour = FS.motion.reduced ? Math.floor(play.from + (now - play.start) / 500) : raw;
+    setSimHour(Math.min(sim.hours, hour));
+    if (sim.hour >= sim.hours) return stopSimPlay();
+    play.raf = requestAnimationFrame(tick);
+  };
+  play.raf = requestAnimationFrame(tick);
   refreshSimPlayButton();
 }
 
 function stopSimPlay() {
-  clearInterval(simPlayTimer);
-  simPlayTimer = null;
+  if (simPlay) cancelAnimationFrame(simPlay.raf);
+  simPlay = null;
   refreshSimPlayButton();
 }
 
 function refreshSimPlayButton() {
-  const button = simPanel.querySelector(".sim-play");
+  const button = simView?.play;
   if (!button) return;
-  const playing = Boolean(simPlayTimer);
-  button.textContent = playing ? "⏸" : "▶";
-  button.title = playing ? "Пауза" : "Програти";
-  button.setAttribute("aria-label", button.title);
+  const label = simPlay ? "Пауза" : sim && sim.hour >= sim.hours ? "Програти ще раз" : "Програти";
+  button.innerHTML = FS.icon(simPlay ? "pause" : "play");
+  button.title = label;
+  button.setAttribute("aria-label", label);
 }
 
 // ---------- панель ----------
@@ -208,13 +339,10 @@ function fmtArea(ha) {
   return `${(ha / 100).toFixed(ha < 1000 ? 1 : 0)} км²`;
 }
 
-function simHourLabel(hour) {
-  return hour === 0 ? "Займання" : `Через ${hour} год`;
-}
-
-// Графік площі згарища по годинах; вертикальна лінія — вибрана година.
+// Графік площі згарища по годинах; вертикальна лінія — поточний час.
+const SIM_CHART = { width: 300, height: 64, top: 4, bottom: 16 };
 function simChartSvg() {
-  const width = 300, height = 70, top = 6, bottom = 16;
+  const { width, height, top, bottom } = SIM_CHART;
   const plot = height - top - bottom;
   const maxArea = Math.max(...sim.areaHa, 0.01);
   const x = (h) => (h / sim.hours) * width;
@@ -223,9 +351,10 @@ function simChartSvg() {
   const ticks = [0, Math.round(sim.hours / 2), sim.hours]
     .map((h, i) => `<text x="${x(h)}" y="${height - 3}" text-anchor="${["start", "middle", "end"][i]}">${h} год</text>`).join("");
   return `
-    <svg class="sim-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Площа згарища по годинах">
+    <svg class="sim-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Площа згарища по годинах, до ${fmtArea(sim.areaHa[sim.hours])}">
+      <defs><clipPath id="sim-chart-clip"><rect class="sim-chart-reveal" x="0" y="0" width="${width}" height="${height}"/></clipPath></defs>
       <polygon points="0,${top + plot} ${line} ${width},${top + plot}" class="sim-chart-area"/>
-      <polyline points="${line}" class="sim-chart-line"/>
+      <polyline points="${line}" class="sim-chart-line" clip-path="url(#sim-chart-clip)"/>
       <line class="sim-chart-cursor" x1="0" x2="0" y1="${top}" y2="${top + plot}"/>
       ${ticks}
       <rect x="0" y="0" width="${width}" height="${height}" fill="transparent" class="sim-chart-hit"/>
@@ -234,67 +363,129 @@ function simChartSvg() {
 
 function renderSimPanel() {
   const w = sim.weather || {};
-  const hoursButtons = SIM_HOURS_OPTIONS.map((h) =>
-    `<button type="button" class="sim-hours-btn${h === sim.hours ? " is-selected" : ""}" data-hours="${h}">${h} год</button>`).join("");
   const windTo = w.wind_direction == null ? null : (w.wind_direction + 180) % 360;
-  simPanel.innerHTML = `
-    <h2>Симуляція пожежі ${sim.stub ? `<span class="badge" title="Бекенд ще не віддає /api/simulate. Вітер, вологість і температура справжні, модель поширення спрощена.">демо-дані</span>` : ""}</h2>
-    <div class="coords">${sim.lat.toFixed(3)}°, ${sim.lon.toFixed(3)}° · клітинка ${sim.cell_size_m} м</div>
-    <div class="sim-hours" role="group" aria-label="Скільки годин моделювати">${hoursButtons}</div>
-    <div class="sim-weather">
-      ${windTo == null ? "" : `<span class="wind-arrow" style="transform: rotate(${windTo}deg)">↑</span>`}
-      Вітер ${fmt(w.wind_speed, " км/год")}${windTo == null ? "" : `, дме на ${compass(windTo)}`}${w.humidity == null ? "" : ` · вологість ${fmt(w.humidity, "%")}`}
-    </div>
-    <div class="grid sim-stats">
-      <div class="cell"><div class="label">Площа згарища</div><div class="value sim-area"></div></div>
-      <div class="cell"><div class="label">Фронт від точки</div><div class="value sim-front"></div></div>
-      <div class="cell"><div class="label">Зараз горить</div><div class="value sim-burning"></div></div>
-      <div class="cell"><div class="label">Куди йде вогонь</div><div class="value">${sim.heading == null ? "у всі боки" : `
-        <span class="wind-arrow" style="transform: rotate(${sim.heading}deg)">↑</span> на ${compass(sim.heading)}`}</div></div>
-    </div>
-    <h3>Таймлайн</h3>
-    <div class="sim-timeline">
-      <button type="button" class="sim-play">▶</button>
-      <div class="sim-timeline-main">
-        <div class="sim-hour-label"></div>
-        <input class="sim-range" type="range" min="0" max="${sim.hours}" step="1" value="${sim.hour}" aria-label="Година симуляції">
+  const hoursButtons = SIM_HOURS_OPTIONS.map((h) =>
+    `<button type="button" data-hours="${h}" aria-pressed="${h === sim.hours}">${h} год</button>`).join("");
+  simPanel.classList.remove("is-busy");
+  simPanel.innerHTML = `${simHead(sim.stub ? `<span class="note-demo" title="Вітер, вологість і температура справжні. Рельєф і гасіння модель не враховує.">спрощена модель</span>` : "")}
+    <div class="bp-body">
+      <div class="bp-stage sim-stage" aria-label="Об'ємний вигляд симуляції: стовпчики — клітинки, що горять">
+        ${windTo == null ? "" : `<div class="sim-stage-wind">${FS.icon("arrow-up").replace("<svg", `<svg style="transform:rotate(${windTo}deg)"`)}вітер ${fmt(w.wind_speed, " км/год")}</div>`}
+        <div class="bp-stage-note">Ілюстрація: рельєф не враховано</div>
       </div>
-    </div>
-    ${simChartSvg()}
-    <div class="sim-legend">
-      <span><i style="background:${SIM_STYLES.new.fillColor}"></i>спалахнуло</span>
-      <span><i style="background:${SIM_STYLES.burning.fillColor}"></i>горить</span>
-      <span><i style="background:${SIM_STYLES.burned.fillColor}"></i>згарище</span>
-    </div>
-    <button type="button" class="sim-clear">Очистити</button>`;
+      <div class="sim-meta">${sim.lat.toFixed(3)}°, ${sim.lon.toFixed(3)}° · клітинка ${sim.cell_size_m} м${w.humidity == null ? "" : ` · вологість ${fmt(w.humidity, "%")}`}${w.temperature == null ? "" : ` · ${fmt(w.temperature, "°C", 0)}`}</div>
+      <div class="seg sim-hours" role="group" aria-label="Скільки годин моделювати">${hoursButtons}</div>
+      <div class="sim-player">
+        <button type="button" class="sim-play"></button>
+        <div>
+          <div class="sim-clock"><b class="sim-clock-h">0</b><span>год з ${sim.hours}</span></div>
+          <div class="sim-scrub" role="slider" tabindex="0" aria-label="Година симуляції" aria-valuemin="0" aria-valuemax="${sim.hours}">
+            <div class="sim-scrub-rail"><span></span></div>
+            <div class="sim-scrub-head-track"><span class="sim-scrub-head"></span></div>
+          </div>
+        </div>
+      </div>
+      <div class="sim-numbers">
+        <div><span>Згарище</span><b class="sim-area">—</b></div>
+        <div><span>Фронт від точки</span><b class="sim-front">—</b></div>
+        <div><span>Зараз горить</span><b class="sim-burning">—</b></div>
+      </div>
+      <div class="sim-heading">${sim.heading == null
+        ? `${FS.icon("wind")} <span>Вітру майже немає: вогонь іде <b>у всі боки</b></span>`
+        : `${FS.icon("arrow-up").replace("<svg", `<svg style="transform:rotate(${sim.heading}deg)"`)} <span>Вогонь іде <b>на ${compass(sim.heading)}</b>, за вітром</span>`}</div>
+      ${simChartSvg()}
+      <div class="sim-legend">
+        <span><i data-s="new"></i>спалахнуло</span>
+        <span><i data-s="burning"></i>горить</span>
+        <span><i data-s="burned"></i>згарище</span>
+      </div>
+      <div class="sim-actions">
+        <button type="button" class="btn-quiet" data-action="clear">${FS.icon("close", "icon-sm")}Очистити</button>
+      </div>
+    </div>`;
+
+  const q = (s) => simPanel.querySelector(s);
+  simView = {
+    play: q(".sim-play"), clock: q(".sim-clock-h"), scrub: q(".sim-scrub"),
+    fill: q(".sim-scrub-rail > span"), head: q(".sim-scrub-head-track"),
+    area: q(".sim-area"), front: q(".sim-front"), burning: q(".sim-burning"),
+    cursor: q(".sim-chart-cursor"), reveal: q(".sim-chart-reveal"), stage: q(".sim-stage"),
+  };
   refreshSimPlayButton();
+  FS.motion.scanIn(q(".bp-body"), { duration: FS.motion.ms("--d-panel") });
+
+  // 3D вантажиться лише тепер. Якщо WebGL немає — sim-3d.js сам малює 2D-вигляд згори.
+  const stage = simView.stage, data = sim;
+  simScene?.destroy();
+  simScene = null;
+  loadScriptOnce("js/sim-3d.js").then(() => {
+    if (sim !== data || !stage.isConnected) return;
+    simScene = FS.simScene(stage, data);
+    simScene.setHour(sim.hour);
+  }, () => stage.remove());
 }
 
 function refreshSimPanel() {
-  if (!sim || !simPanel.querySelector(".sim-range")) return;
-  const h = sim.hour;
-  const burning = sim.cells.reduce((n, c) => n + (c.state === "new" || c.state === "burning"), 0);
-  simPanel.querySelector(".sim-range").value = h;
-  simPanel.querySelector(".sim-hour-label").innerHTML = `<b>${simHourLabel(h)}</b> <span class="muted">з ${sim.hours} год</span>`;
-  simPanel.querySelector(".sim-area").textContent = fmtArea(sim.areaHa[h]);
-  simPanel.querySelector(".sim-front").textContent = `${sim.frontKm[h].toFixed(1)} км`;
-  simPanel.querySelector(".sim-burning").textContent = fmtArea((burning * sim.cell_size_m * sim.cell_size_m) / 10000);
-  const cx = (h / sim.hours) * 300;
-  const cursor = simPanel.querySelector(".sim-chart-cursor");
-  cursor.setAttribute("x1", cx);
-  cursor.setAttribute("x2", cx);
+  if (!sim || !simView) return;
+  const h = sim.hour, v = simView;
+  const p = h / sim.hours;
+  v.clock.textContent = Math.floor(h);
+  v.scrub.setAttribute("aria-valuenow", Math.round(h));
+  v.scrub.setAttribute("aria-valuetext", `${Math.round(h)} год з ${sim.hours}`);
+  v.fill.style.transform = `scaleX(${p})`;
+  v.head.style.transform = `translateX(${p * v.scrub.clientWidth}px)`;
+  v.area.textContent = fmtArea(simAt(sim.areaHa, h));
+  v.front.textContent = `${simAt(sim.frontKm, h).toFixed(1)} км`;
+  // Горить — клітинки, що займались не раніше ніж SIM_BURN_HOURS тому (клітинки відсортовані за часом).
+  let burning = 0;
+  for (const c of sim.cells) { if (c.t > h) break; if (h - c.t < SIM_BURN_HOURS) burning++; }
+  v.burning.textContent = fmtArea(burning * sim.cellHa);
+  const cx = p * SIM_CHART.width;
+  v.cursor.setAttribute("transform", `translate(${cx.toFixed(1)} 0)`);
+  v.reveal.setAttribute("width", cx.toFixed(1));
+  refreshSimPlayButton();
 }
 
-simPanel.addEventListener("input", (event) => {
-  if (event.target.classList.contains("sim-range")) { stopSimPlay(); setSimHour(event.target.value); }
+// Доріжка: тягнути пальцем або мишею, стрілки на клавіатурі.
+function scrubTo(event) {
+  const r = simView.scrub.getBoundingClientRect();
+  setSimHour(((event.clientX - r.left) / r.width) * sim.hours);
+}
+
+simPanel.addEventListener("pointerdown", (event) => {
+  const scrub = event.target.closest(".sim-scrub");
+  if (!scrub || !sim) return;
+  stopSimPlay();
+  scrub.setPointerCapture(event.pointerId);
+  scrub.classList.add("is-dragging");
+  scrubTo(event);
+  const move = (e) => scrubTo(e);
+  const up = () => { scrub.classList.remove("is-dragging"); scrub.removeEventListener("pointermove", move); };
+  scrub.addEventListener("pointermove", move);
+  scrub.addEventListener("pointerup", up, { once: true });
+  scrub.addEventListener("pointercancel", up, { once: true });
+});
+
+simPanel.addEventListener("keydown", (event) => {
+  if (!event.target.closest(".sim-scrub") || !sim) return;
+  const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -6, PageUp: 6 }[event.key];
+  if (event.key === "Home" || event.key === "End" || step) {
+    event.preventDefault();
+    stopSimPlay();
+    setSimHour(event.key === "Home" ? 0 : event.key === "End" ? sim.hours : Math.round(sim.hour) + step);
+  } else if (event.key === " ") {
+    event.preventDefault();
+    simPlay ? stopSimPlay() : playSim();
+  }
 });
 
 simPanel.addEventListener("click", (event) => {
   const target = event.target;
-  const hoursBtn = target.closest(".sim-hours-btn");
+  const hoursBtn = target.closest("[data-hours]");
   if (hoursBtn && simPoint) return runSimulation(simPoint.lat, simPoint.lon, Number(hoursBtn.dataset.hours));
-  if (target.closest(".sim-play")) return simPlayTimer ? stopSimPlay() : playSim();
-  if (target.closest(".sim-clear")) return clearSimulation();
+  if (target.closest(".sim-play")) return simPlay ? stopSimPlay() : playSim();
+  if (target.closest('[data-action="clear"]')) return clearSimulation();
+  if (target.closest('[data-action="retry"]') && simPoint) return runSimulation(simPoint.lat, simPoint.lon);
   if (target.closest(".sim-chart-hit") && sim) {
     const svg = target.closest("svg").getBoundingClientRect();
     stopSimPlay();
@@ -302,10 +493,16 @@ simPanel.addEventListener("click", (event) => {
   }
 });
 
+window.addEventListener("resize", () => refreshSimPanel());
+
 function clearSimulation() {
   stopSimPlay();
   simRequestId++;
   clearSimMap();
+  simScene?.destroy();
+  simScene = null;
   sim = simPoint = null;
-  simPanel.innerHTML = SIM_PANEL_EMPTY;
+  renderSimEmpty();
 }
+
+renderSimEmpty();

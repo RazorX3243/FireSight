@@ -1,0 +1,298 @@
+/* Ризик, прогноз на 7 днів, шар ризику, симуляція і їхнє 3D. Власник — гілка B (yehor/design-risk).
+   Мова: рівень ризику = зразок зі штриховкою (.risk-swatch) + цифра 1–5 + назва. Великі числа — без кольору.
+   Кольори лише зі змінних base.css. Рух лише transform / opacity / clip-path / filter. */
+
+/* ================= спільне для панелей B ================= */
+.bp-head { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); margin-bottom: var(--s-3); }
+.bp-head h2 { margin: 0; }
+.bp-sub {
+  margin: var(--s-5) 0 var(--s-2);
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3);
+  font: 600 var(--fs-ui)/var(--lh-ui) var(--font-body); color: var(--text);
+}
+.bp-sub small { color: var(--muted); font-weight: 400; font-size: var(--fs-xs); }
+.bp-body { position: relative; transition: opacity var(--d-fast) ease, filter var(--d-fast) ease; }
+.panel.is-busy .bp-body { opacity: 0.5; filter: saturate(0.6); pointer-events: none; }
+.panel.is-busy .bp-head::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 2px;
+  background: var(--accent); transform-origin: left; animation: fs-load-bar 1.1s var(--ease-in-out) infinite;
+}
+.bp-retry { margin-top: var(--s-1); }
+
+/* «вікно» сцени: 3D або 2D-запас */
+.bp-stage { position: relative; overflow: hidden; border-radius: var(--r-md); background: var(--sunk); isolation: isolate; }
+.bp-stage .stage-canvas, .bp-stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.bp-stage-note {
+  position: absolute; left: var(--s-3); bottom: var(--s-2); z-index: 1; pointer-events: none;
+  color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs);
+}
+
+/* ================= панель ризику ================= */
+
+.rp-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: var(--s-5); }
+.rp-score { display: flex; align-items: baseline; gap: var(--s-1); }
+.rp-score-num {
+  min-width: 2ch; text-align: right;
+  font: 600 3rem/0.9 var(--font-display); font-variation-settings: "FLAR" 60;
+  letter-spacing: -0.045em; font-variant-numeric: tabular-nums; color: var(--text);
+}
+.rp-score-of { color: var(--muted); font-size: var(--fs-sm); }
+.rp-level { display: grid; gap: var(--s-1); padding-bottom: 2px; min-width: 0; }
+.rp-level-row { display: flex; align-items: center; gap: var(--s-2); color: var(--muted); font-size: var(--fs-sm); }
+.rp-level-row .risk-swatch { width: 36px; height: 18px; }
+.rp-digit {
+  position: relative; display: inline-block; overflow: hidden; height: 1.2em; width: 0.75em;
+  color: var(--text); font: 600 var(--fs-lg)/1.2 var(--font-display); font-variant-numeric: tabular-nums;
+}
+.rp-digit > span { position: absolute; inset: 0; text-align: center; }
+.rp-level-label { font: 600 var(--fs-xl)/1.1 var(--font-display); font-variation-settings: "FLAR" 60; letter-spacing: -0.01em; }
+.rp-when { margin-top: var(--s-3); color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-sm); min-height: var(--lh-sm); }
+.rp-when b { color: var(--text); font-weight: 600; }
+
+/* шкала: п'ять відрізків-зразків, маркер їде */
+.rp-scale { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; height: 12px; margin-top: var(--s-5); }
+.rp-scale .risk-swatch {
+  width: auto; height: 100%; border-radius: 2px; transform-origin: bottom; opacity: 0.5;
+  transition: transform var(--d-panel) var(--ease-in-out), opacity var(--d-panel) ease;
+}
+.rp-scale .risk-swatch.is-on { opacity: 1; transform: scaleY(1.5); }
+.rp-marker-track { position: absolute; inset: -9px 0 -5px; pointer-events: none; transition: transform var(--d-panel) var(--ease-in-out); }
+.rp-marker {
+  position: absolute; left: -1.5px; top: 0; bottom: 0; width: 3px; border-radius: 2px;
+  background: var(--text); box-shadow: 0 0 0 2px var(--surface);
+}
+.rp-ticks { position: relative; height: 16px; margin-top: var(--s-2); color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.rp-ticks span { position: absolute; transform: translateX(-50%); }
+.rp-ticks span:first-child { transform: none; }
+.rp-ticks span:last-child { transform: translateX(-100%); }
+.rp-fwi { margin-top: var(--s-3); }
+
+/* чинники */
+.rp-factors { display: grid; gap: var(--s-3); margin: 0; padding: 0; list-style: none; }
+.rp-factor { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1) var(--s-2); font-size: var(--fs-sm); line-height: var(--lh-sm); }
+.rp-factor-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+.rp-factor-bar { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: var(--sunk); overflow: hidden; }
+.rp-factor-bar > span {
+  display: block; height: 100%; background: var(--text); transform-origin: left; transform: scaleX(0);
+  transition: transform var(--d-panel) var(--ease-out);
+}
+
+/* 7 днів: стовпчики-зразки ростуть від основи, вибраний день піднімається */
+.rp-week { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--s-1); }
+.rp-week-guides { position: absolute; left: 0; right: 0; top: 20px; height: 96px; pointer-events: none; }
+.rp-week-guides i { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--line); }
+.rp-day {
+  position: relative; display: grid; justify-items: center; gap: 2px; min-width: 0; min-height: 44px; padding: 0 0 var(--s-1);
+  border: 0; border-radius: var(--r-sm); background: none; color: var(--muted);
+  font: 400 var(--fs-xs)/var(--lh-xs) var(--font-body); cursor: pointer;
+  transition: background-color var(--d-fast) ease, color var(--d-fast) ease;
+}
+.rp-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .rp-day:hover { background: var(--sunk); color: var(--text); } }
+.rp-day-val { height: 18px; color: var(--text); font: 600 var(--fs-sm)/18px var(--font-display); font-variant-numeric: tabular-nums; }
+.rp-day-col {
+  position: relative; width: 62%; height: 96px; display: flex; align-items: flex-end;
+  transition: transform var(--d-base) var(--ease-out);
+}
+.rp-day-col .risk-swatch {
+  width: 100%; height: 100%; border-radius: 3px 3px 1px 1px; transform-origin: bottom; transform: scaleY(0.02);
+  transition: transform var(--d-panel) var(--ease-out);
+}
+.rp-day-name { margin-top: var(--s-1); }
+.rp-day-date { font-variant-numeric: tabular-nums; }
+.rp-day[aria-pressed="true"] { color: var(--text); }
+.rp-day[aria-pressed="true"] .rp-day-col { transform: translateY(-6px); }
+.rp-day[aria-pressed="true"] .rp-day-name { font-weight: 700; }
+.rp-day[aria-pressed="true"]::after {
+  content: ""; position: absolute; left: 22%; right: 22%; bottom: -3px; height: 2px; border-radius: 2px; background: var(--text);
+}
+.rp-week-hint { margin-top: var(--s-3); }
+
+/* скелет панелі ризику (перше завантаження) */
+.rp-skel { display: grid; gap: var(--s-3); }
+.rp-skel .skeleton:nth-child(1) { height: 136px; border-radius: var(--r-md); }
+.rp-skel .skeleton:nth-child(2) { height: 64px; width: 70%; }
+.rp-skel .skeleton:nth-child(3) { height: 12px; }
+.rp-skel .skeleton:nth-child(4) { height: 120px; }
+
+/* ================= повзунок прогнозу на карті ================= */
+.forecast-control {
+  width: 400px; padding: var(--s-3);
+  background: var(--surface); color: var(--text); border-radius: var(--r-md); box-shadow: var(--shadow-float);
+}
+/* дата на всю ширину; «ризик у точці» — другим рядком під нею, щоб дата не обрізалася */
+.fc-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--s-3); margin-bottom: var(--s-3); }
+.fc-head .fc-play { grid-row: span 2; }
+.fc-play, .sim-play {
+  display: inline-grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0;
+  border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); cursor: pointer;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) ease;
+}
+.fc-play { background: var(--ink); color: var(--on-ink); }
+.fc-play .icon, .sim-play .icon { width: 18px; height: 18px; }
+@media (hover: hover) and (pointer: fine) { .sim-play:hover { background: var(--accent-hover); } .fc-play:hover { background: var(--ink-2); } }
+.fc-play:active, .sim-play:active { transform: scale(0.95); }
+.fc-play:focus-visible, .sim-play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fc-label {
+  position: relative; flex: 1; min-width: 0; height: 26px; overflow: hidden;
+  font: 600 var(--fs-lg)/26px var(--font-display); font-variation-settings: "FLAR" 60; letter-spacing: -0.01em; white-space: nowrap;
+}
+.fc-label span { position: absolute; inset: 0; overflow: hidden; text-overflow: ellipsis; }
+.fc-where { grid-column: 2; color: var(--muted); font-size: var(--fs-xs); line-height: 1.2; }
+.fc-where:empty { display: none; }
+
+/* стрічка з 7 кадрів; темний кадр — вибраний день, він переїжджає трансформом */
+.fc-strip { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-radius: var(--r-sm); background: var(--sunk); }
+.fc-frame {
+  position: absolute; top: 0; bottom: 0; left: 0; width: calc(100% / 7); overflow: hidden;
+  border-radius: var(--r-sm); background: var(--ink); pointer-events: none;
+  transition: transform var(--d-panel) var(--ease-in-out);
+}
+.fc-frame i { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--accent-on-ink); transform-origin: left; transform: scaleX(0); }
+.fc-tick {
+  position: relative; display: grid; justify-items: center; gap: 2px; min-height: 64px; padding: var(--s-2) 0;
+  border: 0; background: none; color: var(--muted); cursor: pointer;
+  font: 500 var(--fs-xs)/1.1 var(--font-body); font-variant-numeric: tabular-nums;
+  transition: color var(--d-fast) ease;
+}
+.fc-num { font: 600 1.375rem/1 var(--font-display); font-variation-settings: "FLAR" 100; color: var(--text); transition: color var(--d-fast) ease; }
+.fc-tick.is-past .fc-num { color: var(--muted); }
+.fc-tick[aria-pressed="true"], .fc-tick[aria-pressed="true"] .fc-num { color: var(--on-ink); }
+.fc-tick[aria-pressed="true"] .fc-wd { color: var(--on-ink-muted); }
+.fc-risk { display: block; height: 8px; }
+.fc-risk .risk-swatch { display: block; width: 20px; height: 8px; border-radius: 2px; }
+.fc-tick[aria-pressed="true"] .fc-risk .risk-swatch { box-shadow: 0 0 0 1px var(--on-ink-muted); }
+@media (hover: hover) and (pointer: fine) { .fc-tick:not([aria-pressed="true"]):hover .fc-num { color: var(--text); } .fc-tick:hover { color: var(--text); } }
+.fc-tick:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-sm); }
+
+/* ================= легенда шару ризику ================= */
+.risk-legend {
+  width: 252px; padding: var(--s-3) var(--s-4);
+  background: var(--surface); color: var(--text); border-radius: var(--r-md); box-shadow: var(--shadow-float);
+  font-size: var(--fs-xs); line-height: var(--lh-xs);
+}
+.rl-title { display: flex; justify-content: space-between; gap: var(--s-2); margin-bottom: var(--s-2); font: 600 var(--fs-sm)/1.2 var(--font-display); }
+.rl-src { color: var(--muted); font: 400 var(--fs-xs)/1.2 var(--font-body); cursor: help; }
+.rl-levels { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.rl-levels li { display: grid; grid-template-columns: 28px 10px minmax(0, 1fr) auto; align-items: center; gap: var(--s-2); white-space: nowrap; }
+.rl-levels b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.rl-range { color: var(--muted); font-variant-numeric: tabular-nums; }
+.rl-hover { display: flex; align-items: center; gap: var(--s-2); min-height: 20px; margin-top: var(--s-2); color: var(--muted); }
+.rl-hover b { color: var(--text); font: 600 var(--fs-sm)/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.rl-hover .risk-swatch { width: 20px; height: 12px; }
+.risk-overlay { transition: opacity 420ms linear; }
+.risk-overlay.is-cinema { transition-duration: 700ms; }
+
+/* ================= симуляція ================= */
+.sim-popup-wrap .leaflet-popup-content { margin: var(--s-3) var(--s-4); }
+.sim-popup { text-align: center; }
+.sim-popup-inline { margin-top: var(--s-3); }
+.sim-popup-hint { margin-top: var(--s-2); color: var(--muted); font-size: var(--fs-xs); }
+
+/* точка займання: хрестик і кільце, що розходиться */
+.sim-ignition { position: relative; }
+.sim-ignition::before, .sim-ignition::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 2px; height: 22px; margin: -11px 0 0 -1px;
+  background: var(--text); box-shadow: 0 0 0 1.5px var(--surface);
+}
+.sim-ignition::after { transform: rotate(90deg); }
+.sim-ignition i {
+  position: absolute; inset: 0; border-radius: 50%; border: 1.5px solid var(--text);
+  animation: sim-ring 2.4s var(--ease-out) infinite;
+}
+@keyframes sim-ring { from { transform: scale(0.4); opacity: 0.9; } to { transform: scale(2.2); opacity: 0; } }
+
+.sim-canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
+
+.sim-stage { aspect-ratio: 16 / 10; margin: 0 0 var(--s-4); cursor: grab; touch-action: pan-y; }
+.sim-stage:active { cursor: grabbing; }
+.sim-stage.stage-2d { cursor: default; }
+.sim-stage-wind {
+  position: absolute; right: var(--s-3); top: var(--s-3); z-index: 1; display: flex; align-items: center; gap: var(--s-1);
+  padding: 2px var(--s-2); border-radius: var(--r-pill); background: var(--surface); color: var(--text);
+  font-size: var(--fs-xs); line-height: var(--lh-xs); font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.sim-stage-wind .icon { width: 14px; height: 14px; }
+
+.sim-meta { color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs); margin-bottom: var(--s-3); font-variant-numeric: tabular-nums; }
+.sim-hours { margin-bottom: var(--s-4); }
+
+/* плеєр: кнопка, велика година, доріжка */
+.sim-player { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s-3); }
+.sim-clock { display: flex; align-items: baseline; gap: var(--s-2); }
+.sim-clock b {
+  min-width: 2ch; font: 600 1.75rem/1 var(--font-display); font-variation-settings: "FLAR" 60;
+  letter-spacing: -0.03em; font-variant-numeric: tabular-nums;
+}
+.sim-clock span { color: var(--muted); font-size: var(--fs-sm); }
+.sim-scrub { position: relative; height: 28px; margin-top: var(--s-1); cursor: pointer; touch-action: none; }
+.sim-scrub:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+.sim-scrub-rail { position: absolute; left: 0; right: 0; top: 13px; height: 2px; border-radius: 2px; background: var(--sunk); overflow: hidden; }
+.sim-scrub-rail > span { position: absolute; inset: 0; background: var(--text); transform-origin: left; transform: scaleX(0); }
+.sim-scrub-head-track { position: absolute; inset: 0; pointer-events: none; }
+.sim-scrub-head {
+  position: absolute; left: -7px; top: 7px; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--surface); box-shadow: inset 0 0 0 2px var(--text);
+  transition: transform var(--d-press) var(--ease-out);
+}
+.sim-scrub.is-dragging .sim-scrub-head { transform: scale(1.2); }
+
+.sim-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); margin: var(--s-5) 0 var(--s-2); }
+.sim-numbers span { display: block; color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs); }
+.sim-numbers b {
+  display: block; margin-top: 2px; white-space: nowrap;
+  font: 400 1.375rem/1.1 var(--font-display); font-variation-settings: "FLAR" 80; font-variant-numeric: tabular-nums;
+}
+.sim-heading { display: flex; align-items: center; gap: var(--s-2); color: var(--muted); font-size: var(--fs-sm); margin: var(--s-2) 0 var(--s-3); }
+.sim-heading .icon { color: var(--text); }
+.sim-heading b { color: var(--text); font-weight: 600; }
+
+.sim-chart { width: 100%; height: auto; display: block; margin-top: var(--s-2); cursor: pointer; overflow: visible; }
+.sim-chart text { fill: var(--muted); font: 400 10px var(--font-body); font-variant-numeric: tabular-nums; }
+.sim-chart-area { fill: var(--sunk); }
+.sim-chart-line { fill: none; stroke: var(--text); stroke-width: 1.5; }
+.sim-chart-cursor { stroke: var(--text); stroke-width: 1.5; }
+
+.sim-legend { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); margin: var(--s-3) 0 var(--s-4); color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs); }
+.sim-legend span { display: inline-flex; align-items: center; gap: var(--s-1); }
+.sim-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; box-shadow: 0 0 0 1px var(--fire-halo); }
+.sim-legend i[data-s="new"] { background: var(--sim-new); }
+.sim-legend i[data-s="burning"] { background: var(--sim-burning); }
+.sim-legend i[data-s="burned"] { background: var(--sim-burned); }
+
+.sim-actions { display: flex; gap: var(--s-2); }
+.sim-actions .btn-quiet { flex: 1; }
+
+/* ================= телефон ================= */
+@media (max-width: 800px) {
+  .risk-legend { width: auto; padding: var(--s-2) var(--s-3); }
+  .rl-title { margin-bottom: var(--s-1); }
+  .rl-levels { grid-auto-flow: column; gap: var(--s-2); }
+  .rl-levels li { grid-template-columns: 20px auto; gap: 3px; }
+  .rl-levels .rl-range, .rl-levels .rl-name, .rl-hover { display: none; }
+  .rl-levels .risk-swatch { width: 20px; height: 12px; }
+  .forecast-control { width: calc(100vw - 24px); max-width: 380px; padding: var(--s-2); }
+  .fc-head { margin-bottom: var(--s-2); }
+  .fc-play { width: 40px; height: 40px; }
+  .fc-label { font-size: var(--fs-ui); }
+  .fc-tick { min-height: 56px; }
+  .fc-num { font-size: 1.125rem; }
+  .rp-score-num { font-size: 4.5rem; }
+}
+
+/* ================= менше руху ================= */
+@media (prefers-reduced-motion: reduce) {
+  .rp-scale .risk-swatch, .rp-marker-track, .rp-factor-bar > span, .rp-day-col, .rp-day-col .risk-swatch,
+  .fc-frame { transition: none; }
+  .rp-scale .risk-swatch.is-on { transform: none; }
+  .rp-day[aria-pressed="true"] .rp-day-col { transform: none; }
+  .sim-ignition i { animation: none; opacity: 0; }
+  .risk-overlay { transition: opacity var(--d-fast) linear; }
+}
+
+/* Над картою — одна картка внизу зліва: тиждень прогнозу і лічильник пожеж зливаються в один блок */
+.leaflet-bottom.leaflet-left .forecast-control { margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.leaflet-bottom.leaflet-left .forecast-control + .fire-legend { margin-top: 0; width: 400px; border-top-left-radius: 0; border-top-right-radius: 0; }
+.leaflet-bottom.leaflet-left .forecast-control + .fire-legend .fl-body { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); align-items: end; }
+/* легенда ризику компактніша: діапазони — у підказці */
+@media (min-width: 801px) { .risk-legend .rl-range { display: none; } .risk-legend { width: 200px; } }

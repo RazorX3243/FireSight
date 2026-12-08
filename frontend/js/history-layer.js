@@ -1,7 +1,7 @@
 // Шар «Історія» на карті: відомі великі пожежі минулого — маркер у центрі, контур (або коло тієї ж площі) згарища,
 // картка з подробицями по кліку і легенда з фільтром за роками. Дані — з history-data.js (бекенд або демо-список).
 
-const HISTORY_COLOR = "#b98cff"; // фіолетовий — щоб не плутати з активними пожежами (червоні) і ризиком
+const HISTORY_COLOR = FS.color("scar"); // колір згарища (DESIGN.md §2): темний, тож не плутається зі світлими точками вогню
 const KYIV_AREA_KM2 = 839;       // для порівняння «скільки це Києвів»
 
 const HISTORY_PERIODS = [
@@ -39,10 +39,13 @@ function formatNumber(n) { return Math.round(n).toLocaleString("uk-UA"); }
 
 function kyivComparison(areaKm2) {
   const ratio = areaKm2 / KYIV_AREA_KM2;
-  if (ratio >= 1.05) return `≈ ${ratio.toLocaleString("uk-UA", { maximumFractionDigits: 1 })} площі Києва`;
-  if (ratio >= 0.95) return "≈ площа Києва";
+  if (ratio >= 1.05) {
+    const r = Math.round(ratio * 10) / 10;
+    return `${r.toLocaleString("uk-UA")} ${Number.isInteger(r) ? pluralUk(r, ["площа", "площі", "площ"]) : "площі"} Києва`;
+  }
+  if (ratio >= 0.95) return "як уся площа Києва";
   const pct = ratio * 100;
-  return `≈ ${pct < 1 ? "<1" : Math.round(pct)} % площі Києва`;
+  return `${pct < 1 ? "<1" : Math.round(pct)} % площі Києва`;
 }
 
 function historyPopupHtml(fire, stub) {
@@ -63,7 +66,7 @@ function historyPopupHtml(fire, stub) {
       ${fire.summary ? `<p class="history-popup-summary">${escapeHtml(fire.summary)}</p>` : ""}
       <div class="history-popup-foot">
         <button type="button" class="history-zoom-btn">Наблизити</button>
-        ${stub ? `<span class="history-popup-stub" title="Бекенд /api/fires/history ще не підключено">демо-дані, цифри приблизні</span>` : ""}
+        ${stub ? `<span class="history-popup-stub" >з відкритих джерел, округлено</span>` : ""}
       </div>
     </div>`;
 }
@@ -98,7 +101,7 @@ const HistoryLegendControl = L.Control.extend({
       chip.classList.toggle("is-selected", chip.dataset.period === period));
     const sourceEl = this.box.querySelector(".history-legend-source");
     sourceEl.textContent = source ? `· ${source}` : "";
-    sourceEl.title = stub ? "Бекенд /api/fires/history ще не підключено — показано демо-список" : "";
+    sourceEl.title = stub ? "Площу й кількість загиблих узято з відкритих джерел і округлено" : "";
     this.box.querySelector(".history-legend-count").textContent =
       total === null ? "Завантаження…" : `Показано ${shown} з ${total}. Клікніть на кружок, щоб дізнатися більше.`;
   },
@@ -161,7 +164,7 @@ const HistoryLayer = L.LayerGroup.extend({
 
     const marker = L.circleMarker([fire.lat, fire.lon], {
       radius: historyMarkerRadius(fire.area_ha),
-      color: "#fff",
+      color: FS.color("on-ink"),
       weight: 1.5,
       fillColor: HISTORY_COLOR,
       fillOpacity: 0.9,

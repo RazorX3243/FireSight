@@ -226,22 +226,24 @@ FireLayer.include({
 // Картка пожежі: до даних точки додаємо підсумок по всій пожежі (групі точок).
 const firePopupHtmlOriginal = firePopupHtml;
 firePopupHtml = function (fire, sourceName) {
-  const html = firePopupHtmlOriginal(fire, sourceName);
+  // Зразок кольору — як точка на карті (з облямівкою), а не плоска кулька.
+  const html = firePopupHtmlOriginal(fire, sourceName)
+    .replace(/<span class="dot" style="background:[^"]*"><\/span>/, `<span class="fire-dot" data-class="${frpClass(fire.frp) + 1}"></span>`);
   const c = fire.cluster;
   if (!c || c.count < 2) {
     const note = fire.category === 2
       ? "Сумнівна: одна точка з низькою достовірністю. Може бути не вогонь (нагрітий дах, відблиск)."
       : fire.category === 1
         ? "Можливо, невелика або нова пожежа: супутник побачив вогонь лише в одній точці."
-        : "Одна точка, але дуже гаряча — ймовірно, справжня пожежа.";
+        : "Одна точка, але дуже гаряча. Ймовірно, справжня пожежа.";
     return html.replace("</table>", `<tr><td colspan="2" class="fire-popup-note">${note}</td></tr></table>`);
   }
   const area = c.areaKm2 < 10 ? c.areaKm2.toFixed(1) : Math.round(c.areaKm2);
   const rows = `
         <tr><td colspan="2" class="fire-popup-section">Уся пожежа</td></tr>
         <tr><td>Точок супутника</td><td><b>${c.count}</b></td></tr>
-        <tr><td>Площа вогню</td><td>≈ ${area} км²</td></tr>
-        <tr><td>Довжина</td><td>≈ ${c.lengthKm < 1 ? c.lengthKm.toFixed(1) : Math.round(c.lengthKm)} км</td></tr>
+        <tr><td>Площа вогню</td><td>${String(area).replace(".", ",")} км²</td></tr>
+        <tr><td>Довжина</td><td>${c.lengthKm < 1 ? c.lengthKm.toFixed(1).replace(".", ",") : Math.round(c.lengthKm)} км</td></tr>
         <tr><td>Найсильніша точка</td><td>${c.maxFrp.toFixed(1)} МВт</td></tr>
         <tr><td>Сумарна потужність</td><td>${Math.round(c.sumFrp)} МВт</td></tr>
         <tr><td>Центр</td><td>${c.lat.toFixed(3)}°, ${c.lon.toFixed(3)}°</td></tr>`;
@@ -255,16 +257,16 @@ const FireFilters = L.Control.extend({
   onAdd() {
     const box = L.DomUtil.create("div", "fire-filters");
     box.innerHTML = `
-      <button type="button" class="fire-filters-btn" aria-expanded="false">Фільтри <span class="fire-filters-count" hidden></span></button>
-      <div class="fire-filters-panel" hidden>
+      <button type="button" class="dock-btn fire-filters-btn" aria-expanded="false" aria-haspopup="true">${FS.icon("filter")}<span>Фільтри</span><span class="fire-filters-count" hidden></span></button>
+      <div class="dock-pop fire-filters-panel" role="dialog" aria-label="Фільтри пожеж" hidden>
         <div class="ff-group"><div class="ff-title">Період</div>
-          <div class="ff-seg" data-ff="days"><button data-v="1">24 год</button><button data-v="2">2 дні</button><button data-v="3">3 дні</button><button data-v="4">4 дні</button></div></div>
+          <div class="seg ff-seg" data-ff="days"><button data-v="1">24 год</button><button data-v="2">2 дні</button><button data-v="3">3 дні</button><button data-v="4">4 дні</button></div></div>
         <div class="ff-group"><div class="ff-title">Свіжість</div>
-          <div class="ff-seg" data-ff="age"><button data-v="0">Усі</button><button data-v="3">до 3 год</button><button data-v="6">до 6 год</button><button data-v="12">до 12 год</button></div></div>
+          <div class="seg ff-seg" data-ff="age"><button data-v="0">Усі</button><button data-v="3">до 3 год</button><button data-v="6">до 6 год</button><button data-v="12">до 12 год</button></div></div>
         <div class="ff-group"><div class="ff-title">Час доби</div>
-          <div class="ff-seg" data-ff="daynight"><button data-v="all">Усі</button><button data-v="day">День</button><button data-v="night">Ніч</button></div></div>
+          <div class="seg ff-seg" data-ff="daynight"><button data-v="all">Усі</button><button data-v="day">День</button><button data-v="night">Ніч</button></div></div>
         <div class="ff-group"><div class="ff-title">Потужність</div>
-          ${FRP_CLASSES.map((c, k) => `<label><input type="checkbox" data-class="${k}" checked><span class="dot" style="background:${c.color}"></span>${escapeHtml(c.label)}</label>`).join("")}</div>
+          ${FRP_CLASSES.map((c, k) => `<label><input type="checkbox" data-class="${k}" checked><span class="fire-dot" data-class="${k + 1}"></span>${escapeHtml(c.label)}</label>`).join("")}</div>
         <div class="ff-group"><div class="ff-title">Які точки</div>
           <label title="2+ точки поруч або одна дуже сильна"><input type="checkbox" checked disabled> Пожежі</label>
           <label title="Одна точка супутника: можливо, невелика або нова пожежа"><input type="checkbox" data-filter="small"> Ймовірні невеликі</label>
@@ -278,7 +280,9 @@ const FireFilters = L.Control.extend({
 });
 
 document.addEventListener("DOMContentLoaded", () => {
-  const box = new FireFilters().addTo(map).getContainer();
+  // Кнопка живе в пульті карти (js/layers.js) поруч із підкладкою.
+  const box = new FireFilters().onAdd(map);
+  mapDock.add(box);
   const btn = box.querySelector(".fire-filters-btn");
   const panel = box.querySelector(".fire-filters-panel");
   const count = box.querySelector(".fire-filters-count");
@@ -288,14 +292,20 @@ document.addEventListener("DOMContentLoaded", () => {
   // «Враховувати низьку достовірність» тепер тут («Сумнівні»), у бічній панелі ховаємо.
   firesEl.low.closest("label").hidden = true;
 
-  btn.addEventListener("click", () => {
-    panel.hidden = !panel.hidden;
-    btn.setAttribute("aria-expanded", String(!panel.hidden));
-    if (!panel.hidden) refresh();
-  });
+  function openPanel(open) {
+    panel.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+    if (open) { refresh(); FS.motion.scanIn(panel, { duration: FS.motion.ms("--d-base") }); }
+  }
+  btn.addEventListener("click", () => openPanel(panel.hidden));
+  document.addEventListener("click", (e) => { if (!panel.hidden && !box.contains(e.target)) openPanel(false); });
+  box.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden) { openPanel(false); btn.focus(); } });
 
   const seg = (name) => box.querySelector(`[data-ff="${name}"]`);
-  const mark = (name, v) => seg(name).querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === String(v)));
+  const mark = (name, v) => seg(name).querySelectorAll("button").forEach((b) => {
+    b.classList.toggle("on", b.dataset.v === String(v));
+    b.setAttribute("aria-pressed", String(b.dataset.v === String(v)));
+  });
 
   function refresh() {
     mark("days", fireSettings.days);
@@ -315,7 +325,7 @@ document.addEventListener("DOMContentLoaded", () => {
       shown.textContent = `На карті ${k.toLocaleString("uk-UA")} з ${fireLayer._rows.length.toLocaleString("uk-UA")}`;
     }
   }
-  function apply() { fireLayer._redraw(); refresh(); }
+  function apply() { fireLayer._redraw(); fireLayer._pulseCollect?.(); updateFireStats(); refresh(); }
 
   seg("days").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;

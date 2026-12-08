@@ -5,8 +5,9 @@ function fmt(value, unit, digits = 0) {
   return `${Number(value).toFixed(digits)}${unit}`;
 }
 
+// Напрямок словами, для «на …»: 270 → «захід».
 function compass(deg) {
-  const names = ["Пн", "ПнСх", "Сх", "ПдСх", "Пд", "ПдЗх", "Зх", "ПнЗх"];
+  const names = ["північ", "північний схід", "схід", "південний схід", "південь", "південний захід", "захід", "північний захід"];
   return names[Math.round(deg / 45) % 8];
 }
 
