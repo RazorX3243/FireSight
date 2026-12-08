@@ -12,9 +12,8 @@ let riskRequestId = 0;  // щоб відповідь на старий клік 
 let riskData = null;    // останні дані (нормалізовані)
 let riskPoint = null;   // { lat, lon } — для «Спробувати ще»
 let riskView = null;    // посилання на вузли каркаса
-let riskForest = null;  // 3D-лісок (js/risk-3d.js)
 
-// Модулі 3D (risk-3d.js, sim-3d.js) підключаються лише тоді, коли вперше потрібні.
+// Модуль 3D симуляції (sim-3d.js) підключаються лише тоді, коли вперше потрібні.
 const scriptsLoading = new Map();
 function loadScriptOnce(src) {
   if (!scriptsLoading.has(src)) {
@@ -85,7 +84,6 @@ function buildRiskView() {
 
   riskPanel.innerHTML = `${riskHead(`<span class="note-demo" hidden title="Сервер не відповів на /api/risk. Температура, вологість і вітер справжні, решта вигадана.">демо-дані</span>`)}
     <div class="bp-body">
-      <div class="bp-stage rp-forest" aria-hidden="true"></div>
       <div class="rp-hero">
         <div class="rp-score"><span class="rp-score-num">0</span><span class="rp-score-of">/100</span></div>
         <div class="rp-level">
@@ -107,7 +105,6 @@ function buildRiskView() {
   const q = (s) => riskPanel.querySelector(s);
   riskView = {
     demo: q(".note-demo"),
-    forestBox: q(".rp-forest"),
     score: q(".rp-score-num"),
     swatch: q(".rp-level-row .risk-swatch"),
     digit: q(".rp-digit"),
@@ -123,14 +120,6 @@ function buildRiskView() {
     level: 0,
   };
 
-  // 3D-лісок вантажиться лише тут, живе весь час, а між кліками переїжджає в нову панель.
-  const box = riskView.forestBox;
-  loadScriptOnce("js/risk-3d.js").then(() => {
-    if (!box.isConnected) return;
-    riskForest ??= FS.riskForest();
-    riskForest.mount(box);
-    if (riskData) riskForest.setScore(riskShownDay().score);
-  }, () => box.remove());
   FS.motion.scanIn(riskPanel.querySelector(".bp-body"), { duration: FS.motion.ms("--d-panel") });
 }
 
@@ -182,7 +171,6 @@ function updateRiskHero() {
   v.scale.setAttribute("aria-label", `Індекс ${shown.score} зі 100, рівень ${n} з 5: ${shown.level.label}`);
   v.segments.forEach((s, i) => s.classList.toggle("is-on", i + 1 === n));
   v.marker.style.transform = `translateX(${shown.score}%)`;
-  riskForest?.setScore(shown.score);
 }
 
 function updateRiskView(risk) {

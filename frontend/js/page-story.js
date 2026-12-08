@@ -1,21 +1,10 @@
-// «Пожежа зсередини»: спершу 3D-оповідь, яку веде скрол (як розвивається лісова пожежа, з даними цієї пожежі),
-// потім реальні розділи: карта, погода, симуляція. Гілка D (DESIGN.md §6 п.14, §7).
+// «Пожежа зсередини»: заголовок пожежі, потім реальні розділи, які веде скрол: карта, погода, симуляція.
 // #fire/c/<індекс у fireLayer._clusters> — пожежа зараз, #fire/h/<id> — пожежа з історії.
-
-const STORY_STEPS = [
-  { key: "alive", label: "Живий ліс" },
-  { key: "drought", label: "Посуха" },
-  { key: "spark", label: "Іскра" },
-  { key: "crown", label: "Верхова пожежа" },
-  { key: "ash", label: "Попіл" },
-  { key: "regrow", label: "Відновлення" },
-];
 
 let reportMap = null;
 let reportLayer = null;
 let reportObserver = null;
 let reportSimTimer = null;
-let storyRun = null; // { forest, trigger, raf, io, … } — поточна оповідь, щоб прибрати при виході
 
 function pluralUk(n, [one, few, many]) {
   const a = Math.abs(n) % 100, b = a % 10;
@@ -25,44 +14,11 @@ function pluralUk(n, [one, few, many]) {
   return many;
 }
 
-function stopStory() {
-  if (!storyRun) return;
-  cancelAnimationFrame(storyRun.raf);
-  storyRun.io?.disconnect();
-  storyRun.trigger?.kill();
-  storyRun.offScroll?.();
-  storyRun.forest?.destroy();
-  storyRun = null;
-}
-window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#fire/")) stopStory(); });
-
-// Сцена оповіді вантажиться лише тут, коли вперше відкрили сторінку пожежі.
-let story3dPromise = null;
-function loadStory3d() {
-  return (story3dPromise ??= new Promise((resolve, reject) => {
-    if (FS.storyForest) return resolve();
-    const s = document.createElement("script");
-    s.src = "js/story-3d.js"; s.onload = resolve; s.onerror = () => { story3dPromise = null; reject(new Error("story-3d.js")); };
-    document.head.appendChild(s);
-  }));
-}
-
 const km1 = (v) => v.toLocaleString("uk-UA", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-const storyMobile = () => window.matchMedia("(max-width: 800px)").matches;
 
 // Загальні тексти етапів. Вони про те, як розвивається будь-яка лісова пожежа; дані цієї пожежі — окремим рядком.
-const STORY_TEXT = [
-  { h: "Живий ліс", p: "Здоровий ліс тримає вологу: у хвої, моху й лісовій підстилці. Випадкова іскра тут здебільшого гасне сама." },
-  { h: "Посуха", p: "Після тижнів спеки без дощу підстилка висихає, і ліс стає паливом. Що сухіше повітря й сильніший вітер, то легше зайнятися." },
-  { h: "Іскра і низова пожежа", p: "Більшість лісових пожеж починає людина: багаття, недопалок, підпал сухої трави. Спершу горить те, що лежить на землі: трава, хвоя, хмиз." },
-  { h: "Верхова пожежа", p: "Коли вогонь піднімається по стовбурах у крони, вітер жене його далі, а жаринки летять наперед і запалюють нові місця. Таку пожежу дуже важко зупинити." },
-  { h: "Попіл", p: "Лишаються чорні стовбури й попіл. На супутникових знімках у хибному кольорі згарище видно ще багато років." },
-  { h: "Відновлення", p: "Трава й кущі повертаються вже наступного року. Щоб на згарищі знову виріс ліс, потрібні десятиліття." },
-];
-
 async function renderReport(params) {
-  stopStory();
   const el = pageSection("fire");
   const [kind, id] = params;
   const isHist = kind === "h";
@@ -73,8 +29,6 @@ async function renderReport(params) {
   const known = !isHist && fireLayer._clusters ? fireLayer._clusters[+id] : null;
   const head0 = isHist ? (historyList?.fires.find((x) => x.id === id)?.name || "Пожежа з історії") : (known?.region?.split(", ").pop() || "Пожежа зараз");
   el.innerHTML = storyShellHtml(isHist, head0);
-  const hero = el.querySelector(".story-hero");
-  startStory(hero);
 
   let story;
   if (isHist) {
@@ -90,162 +44,28 @@ async function renderReport(params) {
   }
   if (location.hash.slice(1).split("/")[0] !== "fire" || !el.isConnected) return;
 
-  // Шапка оповіді і рядки з даними до етапів
   el.querySelector(".story-title").textContent = story.title;
   el.querySelector(".story-sub").innerHTML = story.sub;
-  story.stepData.forEach((html, i) => {
-    const slot = el.querySelector(`.story-cap[data-i="${i}"] .story-cap-data`);
-    if (slot && html) { slot.innerHTML = html; slot.hidden = false; }
-  });
   renderStoryData(el, story, isHist);
 }
 
+const storyMobile = () => window.matchMedia("(max-width: 800px)").matches;
+
 function storyMissing(el, text, href, label) {
-  stopStory();
   el.innerHTML = `<div class="page-wrap"><div class="empty-state"><b>${text}</b><a class="btn-ghost" href="${href}">${label}</a></div></div>`;
 }
 
 function storyShellHtml(isHist, title) {
   const back = isHist ? ["#history", "Історія"] : ["#fires", "Усі пожежі"];
   return `
-  <section class="story-hero" aria-label="Як розвивається лісова пожежа">
-    <div class="story-pin">
-      <div class="story-stage" aria-hidden="true"></div>
-      <header class="story-head">
-        <a class="back" href="${back[0]}">${FS.icon("arrow-left", "icon-sm")} ${back[1]}</a>
-        <h1 class="story-title">${escapeHtml(title)}</h1>
-        <p class="story-sub"><span class="loading-line" aria-label="Завантаження"></span></p>
-        <p class="story-note">Сцена показує, як зазвичай розвивається лісова пожежа. Це ілюстрація, а не модель цієї пожежі; цифри під текстом — справжні.</p>
-        <p class="story-cue" aria-hidden="true"><i></i>Гортайте</p>
-      </header>
-      <ol class="story-caps">
-        ${STORY_TEXT.map((t, i) => `<li class="story-cap" data-i="${i}"><h2>${t.h}</h2><p>${t.p}</p><p class="story-cap-data" hidden></p></li>`).join("")}
-      </ol>
-      <nav class="story-rail" aria-label="Етапи оповіді">
-        ${STORY_STEPS.map((st, i) => `<button type="button" data-i="${i}"><span>${st.label}</span><i></i></button>`).join("")}
-      </nav>
-      <button type="button" class="story-skip btn-ghost">${FS.icon("skip", "icon-sm skip-down")} До даних</button>
-    </div>
-  </section>
+  <header class="fire-head">
+    <a class="back" href="${back[0]}">${FS.icon("arrow-left", "icon-sm")} ${back[1]}</a>
+    <h1 class="story-title">${escapeHtml(title)}</h1>
+    <p class="story-sub"><span class="loading-line" aria-label="Завантаження"></span></p>
+  </header>
   <div class="story-data" id="story-data">
     <div class="split"><div class="split-text" id="report-text"><div class="skeleton" style="height:180px"></div></div><div class="split-map"><div id="report-map" class="page-map"></div></div></div>
   </div>`;
-}
-
-// ---------- скрол → оповідь ----------
-function startStory(hero) {
-  const run = (storyRun = { s: 0, target: 0, last: 0 });
-  const pin = hero.querySelector(".story-pin");
-  const caps = [...hero.querySelectorAll(".story-cap")];
-  const railBtns = [...hero.querySelectorAll(".story-rail button")];
-  const head = hero.querySelector(".story-head");
-  const reduced = FS.motion.reduced;
-  run.forest = { setProgress() {}, destroy() {} };
-  loadStory3d().then(() => {
-    if (storyRun !== run) return;
-    run.forest = FS.storyForest(hero.querySelector(".story-stage"));
-    apply(run.s);
-  }).catch((err) => console.warn("Оповідь без 3D:", err));
-
-  const scroller = () => (storyMobile() ? window : pagesRoot);
-  const topOffset = () => (storyMobile() ? hero.ownerDocument.querySelector(".topbar").offsetHeight : 0);
-  const range = () => hero.offsetHeight - pin.offsetHeight;
-  const heroTop = () => (storyMobile() ? hero.getBoundingClientRect().top + window.scrollY - topOffset() : hero.offsetTop);
-
-  // запасний шлях без GSAP: рахуємо положення самі
-  const manual = () => {
-    const r = hero.getBoundingClientRect();
-    const top = storyMobile() ? topOffset() : pagesRoot.getBoundingClientRect().top;
-    run.target = Math.min(6, Math.max(0, ((top - r.top) / Math.max(1, range())) * 6));
-    kick();
-  };
-  FS.loadGsap().then((gsap) => {
-    if (storyRun !== run) return;
-    run.trigger = window.ScrollTrigger.create({
-      trigger: hero, scroller: scroller(), start: () => `top top+=${topOffset()}`, end: "bottom bottom",
-      onUpdate: (self) => { run.target = self.progress * 6; kick(); },
-      invalidateOnRefresh: true,
-    });
-    requestAnimationFrame(() => window.ScrollTrigger.refresh());
-  }).catch(() => {
-    const sc = scroller();
-    sc.addEventListener("scroll", manual, { passive: true });
-    run.offScroll = () => sc.removeEventListener("scroll", manual);
-    manual();
-  });
-
-  // Кліки по етапах і «До даних»
-  const goTo = (s) => {
-    const top = heroTop() + (s / 6) * range();
-    scroller().scrollTo({ top, behavior: reduced ? "auto" : "smooth" });
-  };
-  railBtns.forEach((b) => (b.onclick = () => goTo(+b.dataset.i + 0.5)));
-  hero.querySelector(".story-skip").onclick = () => {
-    const data = document.getElementById("story-data");
-    const top = storyMobile() ? data.getBoundingClientRect().top + window.scrollY - topOffset() : data.offsetTop;
-    scroller().scrollTo({ top, behavior: reduced ? "auto" : "smooth" });
-  };
-
-  // Палітра сторінки йде за етапом: тло підписів = небо сцени, текст світлий або темний за світлотою неба.
-  const pal = Object.fromEntries(FS.STORY_STAGES.map((k) => [k, FS.rgb(`story-${k}-sky`)]));
-  const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
-  const INK = FS.rgb("ink"), PAPER = FS.rgb("on-ink");
-  let lastDark = null, lastActive = -1;
-  const apply = (s) => {
-    run.forest.setProgress(s);
-    const { a, b, t } = FS.storyPaletteAt ? FS.storyPaletteAt(s) : { a: "alive", b: "alive", t: 0 };
-    let sky = pal[a].map((v, i) => v + (pal[b][i] - v) * t);
-    // Між етапами небо проходить середню світлоту, де жоден текст не читається.
-    // Тому табличку відсуваємо від середини: світлу — до Y ≥ 0.44, темну — до Y ≤ 0.05 (WCAG 4.5:1 і для приглушеного тексту).
-    const dark = lum(sky) < 0.2;
-    const toward = dark ? INK : PAPER, ok = (c) => (dark ? lum(c) <= 0.05 : lum(c) >= 0.44);
-    for (let k = 0; k < 20 && !ok(sky); k++) sky = sky.map((v, i) => v + (toward[i] - v) * 0.1);
-    sky = sky.map(Math.round);
-    pin.style.setProperty("--st-sky", `rgb(${sky.join(",")})`);
-    if (dark !== lastDark) { pin.classList.toggle("is-dark", dark); lastDark = dark; }
-    // шапка — лише на початку; підписи: проявляються сканом згори, холонуть із розмиттям
-    const hk = Math.min(1, Math.max(0, (s - 0.35) / 0.35));
-    head.style.opacity = String(1 - hk);
-    head.style.transform = reduced ? "" : `translateY(${-hk * 16}px)`;
-    head.style.visibility = hk >= 1 ? "hidden" : "";
-    caps.forEach((cap, i) => {
-      const lo = i === 0 ? 0.6 : i + 0.05, hi = i === 5 ? 6.5 : i + 0.92;
-      const tin = Math.min(1, Math.max(0, (s - lo) / 0.28));
-      const tout = Math.min(1, Math.max(0, (s - (hi - 0.22)) / 0.22));
-      const vis = tin * (1 - tout);
-      cap.style.opacity = String(reduced ? (vis > 0.5 ? 1 : 0) : vis);
-      cap.style.clipPath = reduced ? "" : `inset(0 0 ${(1 - tin) * 100}% 0)`;
-      cap.style.filter = !reduced && tout > 0 ? `blur(${tout * 2}px)` : "";
-      cap.style.visibility = vis <= 0.001 ? "hidden" : "visible";
-      cap.setAttribute("aria-hidden", vis < 0.5 ? "true" : "false");
-    });
-    const active = Math.min(5, Math.floor(s));
-    if (active !== lastActive) {
-      railBtns.forEach((b, i) => { b.classList.toggle("is-active", i === active); b.classList.toggle("is-past", i < active); b.setAttribute("aria-current", i === active ? "step" : "false"); });
-      lastActive = active;
-    }
-  };
-
-  // Згладжування скролу: камера доганяє палець, а не стрибає. Цикл живе, лише поки оповідь на екрані.
-  let visible = true;
-  function tick(now) {
-    run.raf = 0;
-    if (storyRun !== run || !visible) return;
-    const dt = Math.min(0.05, (now - (run.last || now)) / 1000); run.last = now;
-    run.s = reduced ? run.target : run.s + (run.target - run.s) * (1 - Math.exp(-dt * 5));
-    if (Math.abs(run.target - run.s) < 0.0005) run.s = run.target;
-    apply(run.s);
-    if (run.s !== run.target) run.raf = requestAnimationFrame(tick);
-  }
-  function kick() { if (!run.raf && visible) { run.last = 0; run.raf = requestAnimationFrame(tick); } }
-  run.io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; kick(); });
-  run.io.observe(hero);
-  apply(0);
-
-  // Поява шапки: заголовок проступає сканом, далі підзаголовок і підказка
-  FS.motion.scanIn(head.querySelector("h1"), { duration: 900 });
-  FS.motion.scanIn(head.querySelector(".story-sub"), { duration: 700, delay: 240 });
-  FS.motion.scanIn(head.querySelector(".story-note"), { duration: 700, delay: 380 });
 }
 
 // ---------- реальні розділи: текст ліворуч, карта праворуч ----------
@@ -335,14 +155,6 @@ async function activeStory(c) {
   return {
     title: region.split(", ").slice(1).join(", ") || region,
     sub: `${region.includes(", ") ? `${escapeHtml(region.split(", ")[0])} · ` : ""}${pts} · востаннє ${timeAgo(last)}`,
-    stepData: [
-      "",
-      w ? `Біля цієї пожежі зараз: повітря ${fmt(w.temperature, "°", 0)}, вологість ${fmt(w.humidity, " %")}, вітер ${fmt(w.wind_speed, " км/год")}.` : "",
-      `Супутник уперше побачив цю пожежу ${when(first)}.`,
-      `Найсильніша точка цієї пожежі — ${formatNumber(strongest.frp)} МВт теплової потужності (FRP).`,
-      `Вогонь цієї пожежі зараз охоплює ≈ ${c.areaKm2.toLocaleString("uk-UA", { maximumFractionDigits: 1 })} км²${c.lengthKm >= 0.1 ? `, уздовж ${c.lengthKm.toLocaleString("uk-UA", { maximumFractionDigits: 1 })} км` : ""}.`,
-      "",
-    ],
     chapters: [
       {
         title: "Що бачить супутник",
@@ -393,14 +205,6 @@ async function historyStory(f) {
   return {
     title: f.name,
     sub: `${[year, escapeHtml(f.country || "")].filter(Boolean).join(" · ")}${demo}`,
-    stepData: [
-      "",
-      "",
-      `${escapeHtml(f.name)} почалася ${formatHistoryDate(f.start)}. Причина: ${escapeHtml((f.cause || "невідома").toLowerCase())}.`,
-      f.summary ? escapeHtml(f.summary) : "",
-      `Згоріло ${formatNumber(f.area_ha)} га — ${kyivComparison(areaKm2)}.${f.deaths ? ` Загинули ${formatNumber(f.deaths)} ${pluralUk(f.deaths, ["людина", "людини", "людей"])}.` : ""}`,
-      "",
-    ],
     chapters: [
       {
         title: "Де і коли",

@@ -28,7 +28,6 @@
 }
 
 /* ================= панель ризику ================= */
-.rp-forest { height: 136px; margin: 0 0 var(--s-5); }
 
 .rp-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: var(--s-5); }
 .rp-score { display: flex; align-items: baseline; gap: var(--s-1); }
