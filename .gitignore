@@ -12,3 +12,6 @@ venv/
 .idea/
 Thumbs.db
 .DS_Store
+
+# архів NASA FIRMS для tools/build_static_mask.py (сотні МБ)
+tools/_firms_cache/
