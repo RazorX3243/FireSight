@@ -22,11 +22,10 @@
 #pages .story-data-title { margin: 0 0 var(--s-6); font: 600 var(--fs-2xl)/1.08 var(--font-display); font-variation-settings: "FLAR" 60; letter-spacing: -0.02em; }
 
 .chapter {
-  min-height: 46vh; margin: var(--s-5) 0; padding: var(--s-6) 0 var(--s-6) var(--s-5);
-  border-left: 1px solid var(--line); opacity: 0.45;
-  transition: opacity var(--d-panel) ease, border-color var(--d-panel) ease;
+  min-height: 46vh; margin: var(--s-5) 0; padding: var(--s-6) 0;
+  opacity: 0.45; transition: opacity var(--d-panel) ease;
 }
-.chapter.is-active { opacity: 1; border-left-color: var(--text); }
+.chapter.is-active { opacity: 1; }
 .chapter h3 { margin: 0 0 var(--s-3); font: 600 var(--fs-xl)/1.2 var(--font-display); font-variation-settings: "FLAR" 30; }
 .chapter p { max-width: var(--measure); }
 .chapter-end { height: 40vh; }
@@ -34,17 +33,52 @@
 .story-risk { display: flex; align-items: center; gap: var(--s-3); }
 .story-risk b { font-variant-numeric: tabular-nums; }
 
-.sim-mini { display: flex; align-items: center; gap: var(--s-3); margin: var(--s-3) 0; }
-.sim-mini input { flex: 1; min-width: 0; accent-color: var(--accent); }
-.sim-mini-play {
-  display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none;
-  border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); cursor: pointer;
+/* «Куди піде вогонь»: велика година й площа, крива згарища = доріжка часу, компас вітру */
+.simf { margin-top: var(--s-5); }
+.simf-top { display: flex; align-items: flex-end; gap: var(--s-6); flex-wrap: wrap; margin-bottom: var(--s-4); }
+.simf-play {
+  display: inline-grid; place-items: center; width: 56px; height: 56px; flex: none; align-self: center;
+  border: 0; border-radius: 50%; background: var(--ink); color: var(--on-ink); cursor: pointer;
   transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) ease;
 }
-.sim-mini-play:hover { background: var(--accent-hover); }
-.sim-mini-play:active { transform: scale(0.97); }
-.sim-mini-play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.sim-mini b { min-width: 56px; text-align: right; font: 600 var(--fs-lg)/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.simf-play:hover { background: var(--ink-2); }
+.simf-play:active { transform: scale(0.97); }
+.simf-play:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.simf-read { display: grid; gap: var(--s-1); }
+.simf-read > span { color: var(--muted); font-size: var(--fs-sm); }
+.simf-read b {
+  font: 600 clamp(2.5rem, 5vw, 3.75rem)/0.9 var(--font-display); font-variation-settings: "FLAR" 100;
+  letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.simf-read small { font: 500 var(--fs-lg)/1 var(--font-body); letter-spacing: 0; color: var(--muted); }
+.simf-wind { display: flex; align-items: center; gap: var(--s-3); }
+.simf-wind svg { width: 64px; height: 64px; flex: none; }
+.simf-dial { fill: none; stroke: var(--line); stroke-width: 1.5; }
+.simf-n { fill: var(--muted); font: 500 8px/1 var(--font-body); text-anchor: middle; }
+.simf-needle { fill: var(--text); transform: rotate(0deg); transition: transform 900ms var(--ease-out); }
+.simf-needle.is-set { transform: rotate(var(--deg)); }
+.simf-wind b { display: block; font: 600 var(--fs-xl)/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.simf-wind span { color: var(--muted); font-size: var(--fs-sm); }
+
+.simf-chart { position: relative; height: 140px; container-type: inline-size; border-radius: var(--r-sm); overflow: hidden; background: var(--sunk); }
+.simf-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.simf-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.simf-fill { fill: var(--sim-burned); }
+.simf-line { fill: none; stroke: var(--sim-burning); stroke-width: 2.5; stroke-linejoin: round; }
+/* майбутнє ще не настало: світла завіса з правого боку відступає за програвачем */
+.simf-past { position: absolute; inset: 0; background: color-mix(in oklch, var(--bg) 72%, transparent); transform-origin: right; transform: scaleX(1); }
+.simf-head { position: absolute; top: 0; bottom: 0; left: 0; width: 0; transform: translateX(0); }
+.simf-head i { position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: var(--text); }
+.simf-head i::after { content: ""; position: absolute; top: -1px; left: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--text); }
+.simf-chart input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.simf-chart:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+.simf-ticks { position: relative; height: 20px; margin-top: var(--s-2); color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.simf-ticks span { position: absolute; transform: translateX(-50%); }
+.simf-ticks span:first-child { transform: none; }
+.simf-ticks span:last-child { transform: translateX(-100%); }
+.simf .note-demo { margin-top: var(--s-4); white-space: normal; }
+@media (prefers-reduced-motion: reduce) { .simf-needle { transition: none; } }
+@media (max-width: 800px) { .simf-top { gap: var(--s-4); } .simf-chart { height: 110px; } }
 
 .wind-big { position: relative; }
 .wind-big span {
@@ -61,10 +95,10 @@
 .hist-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 46%); gap: var(--s-8); align-items: start; }
 .hist-list { margin: 0; padding: 0 0 40vh; list-style: none; }
 .hist-entry {
-  min-height: 62vh; padding: var(--s-7) 0 var(--s-7) var(--s-5); border-left: 1px solid var(--line);
-  opacity: 0.45; transition: opacity var(--d-panel) ease, border-color var(--d-panel) ease;
+  min-height: 62vh; padding: var(--s-7) 0;
+  opacity: 0.45; transition: opacity var(--d-panel) ease;
 }
-.hist-entry.is-active { opacity: 1; border-left-color: var(--scar); }
+.hist-entry.is-active { opacity: 1; }
 .hist-entry.is-pre { clip-path: inset(0 0 100% 0); }
 #pages .hist-name { margin: 0 0 var(--s-1); font: 600 var(--fs-2xl)/1.05 var(--font-display); font-variation-settings: "FLAR" 60; letter-spacing: -0.02em; }
 .hist-meta { margin: 0 0 var(--s-2); color: var(--muted); font-size: var(--fs-sm); }

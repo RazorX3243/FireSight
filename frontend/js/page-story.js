@@ -100,27 +100,63 @@ function renderStoryData(el, story, isHist) {
 const mapLine = (name) => FS.color(name);
 
 // Розділ із симуляцією: відтворюємо поширення по годинах, повзунок під текстом.
+// «Куди піде вогонь» як кіноплівка: велика година й площа, крива росту згарища (вона ж доріжка часу) і компас вітру.
 function simChapter(sim, note) {
+  const H = sim.hours;
+  const areas = Array.from({ length: H + 1 }, (_, h) => simAreaHa(sim, h));
+  const maxA = Math.max(1, areas[H]);
+  const W = 600, HT = 140;
+  const x = (h) => (h / H) * W, y = (a) => HT - 6 - (a / maxA) * (HT - 18);
+  const line = areas.map((a, h) => `${h ? "L" : "M"}${x(h).toFixed(1)},${y(a).toFixed(1)}`).join("");
+  const ticks = [0, 6, 12, 18, 24].filter((t) => t <= H);
+  const dir = sim.weather.wind_direction, speed = sim.weather.wind_speed;
+  const windTo = dir == null ? null : (dir + 180) % 360;
   return {
     title: "Куди піде вогонь",
     html: `<p>${note}</p>
-      <div class="sim-mini"><button type="button" class="sim-mini-play" aria-label="Відтворити">${FS.icon("play")}</button><input type="range" min="0" max="${sim.hours}" step="1" value="0" aria-label="Година"><b class="sim-mini-h">0 год</b></div>
-      <div class="facts"><div><span>Через ${sim.hours} год</span><b class="sim-mini-area">—</b><span>гектарів</span></div><div><span>Вітер</span><b>${fmt(sim.weather.wind_speed, "")}</b><span>км/год, з ${sim.weather.wind_direction == null ? "—" : compass(sim.weather.wind_direction)}</span></div></div>
-      ${sim.stub ? `<p class="note-demo">Демо: спрощена модель, поки сервер не рахує справжню</p>` : ""}`,
+      <div class="simf">
+        <div class="simf-top">
+          <button type="button" class="simf-play" aria-label="Відтворити">${FS.icon("play")}</button>
+          <div class="simf-read"><span>минуло</span><b><span class="simf-h">0</span><small> год</small></b></div>
+          <div class="simf-read simf-read-area"><span>згоріло б</span><b><span class="simf-area">0</span><small> га</small></b></div>
+          ${windTo == null ? "" : `<div class="simf-wind" title="Вітер дме з ${compass(dir)} на ${compass(windTo)}">
+            <svg viewBox="-30 -30 60 60" aria-hidden="true"><circle r="26" class="simf-dial"/><text y="-17" class="simf-n">Пн</text>
+              <g class="simf-needle" style="--deg:${windTo}deg"><path d="M0,-20 L5,4 L0,0 L-5,4 Z"/></g></svg>
+            <div><b>${fmt(speed, "")}</b><span>км/год, з ${compass(dir)}</span></div></div>`}
+        </div>
+        <div class="simf-chart">
+          <svg viewBox="0 0 ${W} ${HT}" preserveAspectRatio="none" aria-hidden="true">
+            ${ticks.map((t) => `<line class="simf-grid" x1="${x(t)}" x2="${x(t)}" y1="0" y2="${HT}"/>`).join("")}
+            <path class="simf-fill" d="${line}L${W},${HT}L0,${HT}Z"/>
+            <path class="simf-line" d="${line}" vector-effect="non-scaling-stroke"/>
+          </svg>
+          <div class="simf-past"></div>
+          <div class="simf-head"><i></i></div>
+          <input type="range" min="0" max="${H}" step="1" value="0" aria-label="Година симуляції">
+        </div>
+        <div class="simf-ticks">${ticks.map((t) => `<span style="left:${(t / H) * 100}%">${t}</span>`).join("")}</div>
+        ${sim.stub ? `<p class="note-demo">Демо: спрощена модель, поки сервер не рахує справжню</p>` : ""}
+      </div>`,
     map(m, layer, section) {
       const renderer = L.canvas({ padding: 0.3 });
-      const range = section.querySelector("input");
-      const label = section.querySelector(".sim-mini-h");
-      const area = section.querySelector(".sim-mini-area");
-      const btn = section.querySelector(".sim-mini-play");
-      FS.motion.countTo(area, Math.round(simAreaHa(sim, sim.hours)), { duration: 700 });
+      const range = section.querySelector(".simf-chart input");
+      const hEl = section.querySelector(".simf-h");
+      const areaEl = section.querySelector(".simf-area");
+      const head = section.querySelector(".simf-head");
+      const past = section.querySelector(".simf-past");
+      const btn = section.querySelector(".simf-play");
+      section.querySelector(".simf-needle")?.classList.add("is-set");
       let cells = null;
       const setPlaying = (on) => { btn.innerHTML = FS.icon(on ? "pause" : "play"); btn.setAttribute("aria-label", on ? "Пауза" : "Відтворити"); };
       const draw = (h) => {
         if (cells) layer.removeLayer(cells);
         cells = simCellsLayer(sim, h, renderer).addTo(layer);
         range.value = h;
-        label.textContent = `${h} год`;
+        const p = h / H;
+        head.style.transform = `translateX(${(p * 100).toFixed(2)}cqw)`;
+        past.style.transform = `scaleX(${(1 - p).toFixed(4)})`;
+        hEl.textContent = h;
+        areaEl.textContent = formatNumber(Math.round(areas[h]));
       };
       L.marker([sim.lat, sim.lon], { icon: L.divIcon({ className: "place-pin", iconSize: [0, 0] }), interactive: false }).addTo(layer);
       const pts = sim.cells.map((c) => [c[0], c[1]]);
@@ -128,13 +164,13 @@ function simChapter(sim, note) {
       const stop = () => { clearInterval(reportSimTimer); reportSimTimer = null; setPlaying(false); };
       const play = () => {
         clearInterval(reportSimTimer);
-        let h = +range.value >= sim.hours ? 0 : +range.value;
+        let h = +range.value >= H ? 0 : +range.value;
         draw(h); setPlaying(true);
-        reportSimTimer = setInterval(() => { h += 1; draw(h); if (h >= sim.hours) stop(); }, Math.max(60, 5000 / sim.hours));
+        reportSimTimer = setInterval(() => { h += 1; draw(h); if (h >= H) stop(); }, Math.max(60, 6000 / H));
       };
       range.oninput = () => { stop(); draw(+range.value); };
       btn.onclick = () => (reportSimTimer ? stop() : play());
-      if (FS.motion.reduced) draw(sim.hours); else play();
+      if (FS.motion.reduced) draw(H); else play();
     },
   };
 }
