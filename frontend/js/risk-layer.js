@@ -262,6 +262,10 @@ const RiskLayer = L.Layer.extend({
     const area = L.latLngBounds([[b.south, b.west], [b.north, b.east]]);
     const canvas = drawRiskCanvas(grid, area, map.getZoom());
     const cinema = forecastPlaying;
+    // Той самий день після перетягування карти — без перехресного згасання: дві напівпрозорі картинки
+    // одна над одною на мить темнішали, і шар «блимав». Згасання лишаємо лише для зміни дня.
+    const sameDay = this.shownDay === day;
+    this.shownDay = day;
     const next = new RiskCanvasOverlay(canvas, area, {
       pane: "riskPane", interactive: false, opacity: 0, className: `risk-overlay${cinema ? " is-cinema" : ""}`,
     });
@@ -273,6 +277,15 @@ const RiskLayer = L.Layer.extend({
     this.legend.setSource(grid, false);
 
     await loaded;
+    if (sameDay) {
+      const el = next.getElement?.();
+      if (el) el.style.transition = "none";
+      next.setOpacity(1);
+      if (previous) requestAnimationFrame(() => this.overlays.removeLayer(previous));
+      if (el) requestAnimationFrame(() => { el.style.transition = ""; });
+      if (day + 1 < FORECAST_DAYS) fetchRiskGrid(bounds, day + 1).catch(() => {});
+      return;
+    }
     // Перехресне згасання: нова проявляється поверх старої, стару прибираємо, коли нова вже видна.
     requestAnimationFrame(() => next.setOpacity(1));
     const fade = FS.motion.reduced ? FS.motion.ms("--d-fast") : cinema ? 700 : 420;
