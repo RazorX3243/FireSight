@@ -323,7 +323,7 @@ async function activeStory(c) {
   const when = (t) => new Date(t * 1000).toLocaleString("uk-UA", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
   const windTo = w?.wind_direction == null ? 0 : (w.wind_direction + 180) % 360;
   const lvl = risk && !risk.sea ? riskLevel(risk.score) : null;
-  const lvlN = lvl ? RISK_LEVELS.indexOf(lvl) + 1 : 0;
+  const lvlN = lvl ? riskLevelNumber(lvl) : 0;
   const pts = `${formatNumber(c.count)} ${pluralUk(c.count, ["точка", "точки", "точок"])} вогню`;
 
   return {
