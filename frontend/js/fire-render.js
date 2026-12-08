@@ -17,7 +17,7 @@
 // Зум, на якому огляд переходить у точки. Між цими значеннями видно і те, і те.
 const FIRE_BLEND = { pointsFrom: 4.0, pointsFull: 6.2, overviewFrom: 4.6, overviewGone: 7.2 };
 
-const FIRE_PAD = 0.15;          // полотно більше за екран на 15 % з кожного боку
+const FIRE_PAD = 0.3;           // полотно більше за екран на 30 % з кожного боку
 const FIRE_FRAME_BUDGET = 4;    // мс на кадр для фонового малювання точок
 const OVERVIEW_RES = 1;         // огляд у повній роздільності екрана: у половинній сяйво виглядало піксельним і «стрибало» на 2 px
 
@@ -73,15 +73,16 @@ function glowSprite(cls, r, dpr) {
   });
 }
 
-// Жарина для огляду здалеку: без білого центру, тож там, де тисячі пожеж,
-// сяйво густішає до жовтогарячого, а не засвічується в білу пляму.
-function emberSprite(r, dpr) {
-  return cachedSprite(`ember:${r}:${dpr}`, r * 2 * dpr, (ctx, c) => {
+// Жарина для огляду здалеку. Колір — за густотою: поодинокі темно-червоні, найгустіші світлі (як шкала в легенді).
+const DENSITY_CELL = 10;               // px: сторона клітинки, в якій рахуємо сусідів
+const DENSITY_STEPS = [14, 90, 320];   // від скількох точок у клітинці колір стає світлішим (зум 3; ближче клітинка менша, тож і пороги нижчі)
+function emberSprite(level, r, dpr) {
+  return cachedSprite(`ember:${level}:${r}:${dpr}`, r * 2 * dpr, (ctx, c) => {
     const g = ctx.createRadialGradient(c, c, 0, c, c, c);
-    g.addColorStop(0, rgba(FRP_RGB[2], 1));
-    g.addColorStop(0.3, rgba(FRP_RGB[1], 0.75));
-    g.addColorStop(0.65, rgba(FRP_RGB[0], 0.2));
-    g.addColorStop(1, rgba(FRP_RGB[0], 0));
+    const rgb = FRP_RGB[level];
+    g.addColorStop(0, rgba(rgb, 1));
+    g.addColorStop(0.45, rgba(rgb, 0.8));
+    g.addColorStop(1, rgba(rgb, 0));
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, c * 2, c * 2);
   });
@@ -196,7 +197,7 @@ FireLayer.include({
       zoomanim: this._onZoomAnim, // звичайна анімація: кнопки +/−, подвійний клік, пошук
       zoom: this._onZoomFrame,    // кожен кадр плавного зуму коліщатком, flyTo, щипка
       move: this._onMoveFrame,
-      moveend: this._redraw,
+      moveend: this._onMoveEnd,
       viewreset: this._redraw,
       resize: this._redraw,
     };
@@ -224,6 +225,29 @@ FireLayer.include({
     } else {
       this._points.forEach((b) => { b.view = null; });
     }
+    this._placeAll();
+    this._notifyMode();
+  },
+
+  // Наскільки екран зсунувся від центру намальованого полотна: 0 — по центру, 1 — дійшов до краю.
+  _drift(view) {
+    if (!view || Math.abs(view.zoom - this._map.getZoom()) > 1e-6) return Infinity;
+    const now = this._makeView();
+    if (now.w !== view.w || now.h !== view.h) return Infinity;
+    const pad = FIRE_PAD / (1 + 2 * FIRE_PAD);
+    return Math.max(Math.abs(now.ox - view.ox) / (view.w * pad), Math.abs(now.oy - view.oy) / (view.h * pad));
+  },
+
+  // Кінець руху. Якщо карту лише перетягнули, готова картинка вже на місці: не чіпаємо її,
+  // а коли близько до краю, нову малюємо у фоні й підміняємо за один кадр.
+  _onMoveEnd() {
+    if (!this._map || !this._points || !this._count) { this._redraw(); return; }
+    const blend = fireBlend(this._map.getZoom());
+    const ov = blend.overview > 0 ? this._drift(this._overview[this._overviewFront].view) : 0;
+    const pt = blend.points > 0 ? this._drift(this._points[this._pointsFront].view) : 0;
+    if (ov >= 1 || pt >= 1) { this._redraw(); return; }
+    if (ov > 0.5) this._renderOverview(blend);
+    if (pt > 0.3 && !this._job) this._startPointsJob();
     this._placeAll();
     this._notifyMode();
   },
@@ -258,10 +282,14 @@ FireLayer.include({
   _onMoveFrame() {
     if (this._skipMove) { this._skipMove = false; return; }
     // Перетягування: полотна їдуть разом з картою; поки тягнемо, точки дорисовуються у фоні.
-    if (!this._job && this._count && fireBlend(this._map.getZoom()).points > 0 &&
-        performance.now() - (this._pointsTime || 0) > 150) {
-      this._startPointsJob();
+    if (!this._count) return;
+    const blend = fireBlend(this._map.getZoom());
+    if (blend.overview > 0 && this._drift(this._overview[this._overviewFront].view) > 0.6 &&
+        performance.now() - (this._overviewTime || 0) > 120) {
+      this._renderOverview(blend);
+      this._placeAll();
     }
+    if (!this._job && blend.points > 0 && this._drift(this._points[this._pointsFront].view) > 0.3) this._startPointsJob();
   },
 
   // Звичайна анімація: Leaflet плавно масштабує полотна CSS-ом, як плитки підкладки.
@@ -356,12 +384,12 @@ FireLayer.include({
   // звичайна, з темною облямівкою --fire-halo: густота читається як темні плями з жаром.
   _drawGlowOverview(ctx, view) {
     const light = isLightBase();
-    // Звичайне накладання замість «lighter»: густота видна, але не вигорає в біле.
-    const sprite = light ? haloGlowSprite(7, OVERVIEW_RES) : emberSprite(view.zoom < 3 ? 5 : 6, OVERVIEW_RES);
+    if (!light) { this._drawDensityOverview(ctx, view); return; }
+    const sprite = haloGlowSprite(7, OVERVIEW_RES);
     const half = sprite.width / 2;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = light ? 0.55 : Math.min(0.65, 0.42 + Math.max(0, view.zoom - 2) * 0.08);
+    ctx.globalAlpha = 0.55;
     const m = 10;
     for (let i = 0; i < this._count; i++) {
       const px = this._x[i] * view.scale - view.ox;
@@ -372,6 +400,35 @@ FireLayer.include({
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
+  },
+
+  // Темна підкладка: рахуємо точки в клітинках, прив'язаних до світу (не стрибають при перетягуванні),
+  // і малюємо від рідких до густих, щоб осередки лежали зверху.
+  _drawDensityOverview(ctx, view) {
+    const m = 10, cells = new Map(), shown = [];
+    for (let i = 0; i < this._count; i++) {
+      const wx = this._x[i] * view.scale, wy = this._y[i] * view.scale;
+      const px = wx - view.ox, py = wy - view.oy;
+      if (px < -m || py < -m || px > view.w + m || py > view.h + m || !this._isShown(i)) continue;
+      const key = Math.floor(wx / DENSITY_CELL) * 100000 + Math.floor(wy / DENSITY_CELL);
+      cells.set(key, (cells.get(key) || 0) + 1);
+      shown.push(px, py, key);
+    }
+    const levels = [[], [], [], []];
+    const steps = DENSITY_STEPS.map((s) => s * 0.6 ** (view.zoom - 3));
+    for (let k = 0; k < shown.length; k += 3) {
+      const n = cells.get(shown[k + 2]);
+      levels[steps.filter((s) => n >= s).length].push(shown[k], shown[k + 1]);
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    levels.forEach((pts, level) => {
+      const sprite = emberSprite(level, level === 0 ? 3.5 : 3, OVERVIEW_RES);
+      const half = sprite.width / 2;
+      ctx.globalAlpha = level === 0 ? 0.85 : 0.7;
+      for (let k = 0; k < pts.length; k += 2) ctx.drawImage(sprite, Math.round(pts[k] * OVERVIEW_RES - half), Math.round(pts[k + 1] * OVERVIEW_RES - half));
+    });
+    ctx.globalAlpha = 1;
   },
 
   // ---- точки: фонове малювання частинами ----

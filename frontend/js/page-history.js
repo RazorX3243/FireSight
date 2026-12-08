@@ -1,9 +1,10 @@
 // «Історія»: великі пожежі минулого як оповідь скролом. Гілка D (DESIGN.md §6 п.15).
-// Праворуч прилипає мірило: темне коло — реальна площа згарища, пунктир — Київ у тому самому масштабі.
+// Праворуч прилипає мірило: темне коло — реальна площа згарища, пунктир позначає Київ у тому самому масштабі.
 // Пожежі йдуть від меншої до більшої; кожна попередня лишається тонким кільцем усередині наступної,
 // як річні кільця на зрізі дерева, — ліс пам'ятає.
 
 let historyRun = null;
+const HIST_FEATURED = ["lahaina-2023", "chornobyl-2020", "black-saturday-2009", "gospers-mountain-2019"];
 
 function stopHistory() {
   if (!historyRun) return;
@@ -23,7 +24,11 @@ async function renderHistoryList() {
     el.innerHTML = `<div class="page-wrap"><h1>Великі пожежі минулого</h1><div class="empty-state"><b>Не вдалося завантажити історію</b><a class="btn-ghost" href="#history" onclick="location.reload()">Спробувати ще раз</a></div></div>`;
     return;
   }
-  const fires = historyList.fires.filter((f) => f.area_ha > 0).sort((a, b) => a.area_ha - b.area_ha);
+  const all = historyList.fires.filter((f) => f.area_ha > 0).sort((a, b) => a.area_ha - b.area_ha);
+  // Чотири пожежі розгорнуто (від меншої до більшої), решта — коротким списком від нових до старих.
+  const picked = all.filter((f) => HIST_FEATURED.includes(f.id));
+  const fires = picked.length ? picked : all.slice(-4);
+  const rest = all.filter((f) => !fires.includes(f)).sort((a, b) => String(b.start).localeCompare(String(a.start)));
   if (!fires.length) {
     el.innerHTML = `<div class="page-wrap"><h1>Великі пожежі минулого</h1><div class="empty-state"><b>Тут поки порожньо</b><span>Сервер не повернув жодної пожежі.</span></div></div>`;
     return;
@@ -36,7 +41,7 @@ async function renderHistoryList() {
       <div class="hist-left">
       <header class="hist-intro">
         <h1>Великі пожежі минулого</h1>
-        <p class="lead">${fires.length} ${pluralUk(fires.length, ["пожежа", "пожежі", "пожеж"])}, від меншої до більшої. Темне коло — справжня площа згарища, пунктир — Київ (${formatNumber(KYIV_AREA_KM2)} км²) у тому самому масштабі. Кожна попередня пожежа лишається кільцем усередині наступної.</p>
+        <p class="lead">Темне коло показує площу згарища, пунктир позначає Київ у тому самому масштабі.</p>
         ${historyList.stub ? `<p class="note-demo">Дані з відкритих джерел, округлено</p>` : ""}
       </header>
         <ol class="hist-list">
@@ -51,7 +56,7 @@ async function renderHistoryList() {
               </div>
               ${f.summary ? `<p class="hist-summary">${escapeHtml(f.summary)}</p>` : ""}
               ${f.cause ? `<p class="muted hist-cause">Причина: ${escapeHtml(f.cause)}</p>` : ""}
-              <a class="hist-link" href="#fire/h/${encodeURIComponent(f.id)}">Пожежа зсередини ${FS.icon("arrow-right", "icon-sm")}</a>
+              <a class="btn-ghost hist-link" href="#fire/h/${encodeURIComponent(f.id)}">Детальніше</a>
             </li>`;
           }).join("")}
         </ol>
@@ -69,13 +74,8 @@ async function renderHistoryList() {
           </figcaption>
         </figure>
       </div>
+      ${rest.length ? `<section class="hist-more"><h2>Інші великі пожежі</h2><ul>${rest.map((f) => `<li><a href="#fire/h/${encodeURIComponent(f.id)}"><span>${historyYear(f)}</span><span><b>${escapeHtml(f.name)}</b><small>${escapeHtml(f.country || "")}</small></span><span>${formatNumber(f.area_ha)} га</span></a></li>`).join("")}</ul></section>` : ""}
     </div>`;
-
-  // Перехід у «Пожежу зсередини»: назва перетікає в заголовок сторінки пожежі.
-  el.querySelectorAll(".hist-link").forEach((a) => a.addEventListener("click", () => {
-    el.querySelectorAll(".hist-name").forEach((h) => (h.style.viewTransitionName = ""));
-    a.closest(".hist-entry").querySelector(".hist-name").style.viewTransitionName = "fire-title";
-  }));
 
   const svg = el.querySelector(".hist-svg-big");
   const disk = svg.querySelector(".hist-disk"), kyiv = svg.querySelector(".hist-kyiv-big"), kyivLabel = svg.querySelector(".hist-kyiv-label");
@@ -98,6 +98,7 @@ async function renderHistoryList() {
     disk.setAttribute("r", (run.r * run.u).toFixed(2));
     kyiv.setAttribute("r", (rKyiv * run.u).toFixed(2));
     kyivLabel.setAttribute("y", (-rKyiv * run.u - 4).toFixed(1));
+    svg.classList.toggle("is-over", run.r > rKyiv * 1.05); // пожежа накрила Київ: контур і підпис світлі
     kyivLabel.style.opacity = rKyiv * run.u > 6 ? "1" : "0";
     ringEls.forEach((c, i) => {
       const on = i < run.cur;

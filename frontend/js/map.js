@@ -31,10 +31,7 @@ const baseLayers = {
       maxNativeZoom: 16,
       attribution: "Tiles &copy; Esri",
     }),
-    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {
-      noWrap: true,
-      maxNativeZoom: 16,
-    }),
+    new PlaceLabels(),
   ]),
   "Звичайна": L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     noWrap: true,

@@ -3,9 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>FireSight — карта ризику пожеж</title>
+  <title>FireSight: карта ризику пожеж</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Crect width='22' height='22' rx='3' fill='%232f1a2e'/%3E%3Cg fill='%23d9c6d6' fill-opacity='.35'%3E%3Crect x='2' y='2' width='5' height='5'/%3E%3Crect x='8.5' y='2' width='5' height='5'/%3E%3Crect x='15' y='2' width='5' height='5'/%3E%3Crect x='2' y='8.5' width='5' height='5'/%3E%3Crect x='15' y='8.5' width='5' height='5'/%3E%3Crect x='2' y='15' width='5' height='5'/%3E%3Crect x='8.5' y='15' width='5' height='5'/%3E%3Crect x='15' y='15' width='5' height='5'/%3E%3C/g%3E%3Crect x='8.5' y='8.5' width='5' height='5' fill='%23ffb347'/%3E%3C/svg%3E">
   <meta name="description" content="FireSight: лісові пожежі світу за даними супутників NASA, ризик пожежі на 7 днів і модель поширення вогню.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="FireSight: карта ризику пожеж">
+  <meta property="og:description" content="Де горить зараз і де може загорітися. Дані супутників NASA, ризик на 7 днів, модель поширення вогню.">
   <meta name="theme-color" content="#2a172e">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -109,10 +112,12 @@
   <script src="js/motion.js"></script>
   <script src="js/three-stage.js"></script>
   <script src="js/smooth-zoom.js"></script>
+  <script src="js/labels-uk.js"></script>
   <script src="js/map.js"></script>
   <script src="js/status.js"></script>
   <script src="js/fire-render.js"></script>
   <script src="js/fire-clusters.js"></script>
+  <script src="js/static-sources.js"></script>
   <script src="js/fires-panel.js"></script>
   <script src="js/weather.js"></script>
   <script src="js/risk-data.js"></script>

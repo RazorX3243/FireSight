@@ -17,7 +17,7 @@ FireLegend.include({
       <div class="fl-body">
         <div class="fire-legend-heat">
           <div class="heat-bar"></div>
-          <div class="heat-labels"><span>поодинокі</span><span>тисячі поруч</span></div>
+          <div class="heat-labels"><span>поодинокі</span><span>дуже густо</span></div>
         </div>
         <div class="fire-legend-points">
           ${FRP_CLASSES.map((c, i) => `<div class="fire-legend-row"><span class="fire-dot" data-class="${i + 1}"></span>${escapeHtml(c.label)}</div>`).join("")}
@@ -103,13 +103,13 @@ function periodName(days) {
   return days === 1 ? "24 год" : `${days} дні`;
 }
 
-// Ukrainian plural: 1 пожежа, 2 пожежі, 5 пожеж, 21 пожежа, 144 444 пожежі
+// Рахуємо точки супутника, а не пожежі: одна пожежа може мати багато точок.
 function firesWord(n) {
   const mod10 = n % 10;
   const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return "пожежа";
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "пожежі";
-  return "пожеж";
+  if (mod10 === 1 && mod100 !== 11) return "точка вогню";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "точки вогню";
+  return "точок вогню";
 }
 
 // Рядки класів потужності будуємо один раз; далі змінюємо лише масштаб смужки і число.

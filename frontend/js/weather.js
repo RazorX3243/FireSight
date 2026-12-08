@@ -111,13 +111,22 @@ function flashAt(latlng) {
   ).finished.catch(() => {}).finally(() => { if (pointFlash === flash) { map.removeLayer(flash); pointFlash = null; } });
 }
 
+// Біля верху карти вікно сховалося б під кнопками шарів, а карту далі не зсунути: відкриваємо його під точкою.
+function popupPlacement(latlng, height) {
+  const y = map.latLngToContainerPoint(latlng).y;
+  const canPan = Math.max(0, -map.latLngToContainerPoint([WORLD_BOUNDS.getNorth(), latlng.lng]).y);
+  const below = y + canPan < height + 130;
+  return { className: below ? " is-below" : "", autoPan: !below };
+}
+
 // Marks a point, shows its weather in the sidebar and, for a fire, a popup with its details.
 async function showPoint(lat, lng, fire = null) {
   const latlng = L.latLng(lat, lng);
   document.body.classList.add("has-point");
   let popup = null;
   if (fire) {
-    popup = L.popup({ offset: [0, -10], className: "dark-popup fire-popup-wrap", autoPanPaddingTopLeft: [48, 150], autoPanPaddingBottomRight: [48, 48] })
+    const place = popupPlacement(latlng, 300);
+    popup = L.popup({ offset: [0, -10], autoPan: place.autoPan, className: `dark-popup fire-popup-wrap${place.className}`, autoPanPaddingTopLeft: [48, 150], autoPanPaddingBottomRight: [48, 48] })
       .setLatLng(latlng)
       .setContent(firePopupHtml(fire, firesInfo?.source_name ?? "NASA FIRMS"))
       .openOn(map);

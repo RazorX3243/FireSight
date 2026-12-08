@@ -160,9 +160,9 @@ const RiskLegendControl = L.Control.extend({
       this.sourceEl.title = "";
     } else if (grid) {
       const shortDate = (grid.date || "").split("-").reverse().slice(0, 2).join("."); // 2026-12-04 → 04.12
-      this.sourceEl.textContent = grid.stub ? "демо-дані" : shortDate;
+      this.sourceEl.textContent = grid.stub ? "приклад, немає зв'язку" : shortDate;
       this.sourceEl.title = grid.stub
-        ? "Демо-дані: сервер не відповів на /api/risk/grid"
+        ? "Сервер ризику не відповів, тому показано приклад, а не справжні дані"
         : `Дані на ${grid.date || "?"}, крок сітки ${grid.step}°`;
     } else this.sourceEl.textContent = "";
   },

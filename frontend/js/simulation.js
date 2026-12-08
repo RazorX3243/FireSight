@@ -135,7 +135,7 @@ onPointSelected(({ lat, lon, fire, popup }) => {
     <button type="button" class="btn sim-popup-btn">${FS.icon("flame", "icon-sm")}${fire ? "Як пошириться ця пожежа?" : "Що, якщо загориться тут?"}</button>
     <div class="sim-popup-hint">${isLand(lat, lon)
       ? "Покаже, як вогонь пошириться за вітром"
-      : "Схоже, тут вода — результат буде умовним"}</div>`;
+      : "Схоже, тут вода, результат буде умовним"}</div>`;
   box.querySelector("button").addEventListener("click", () => {
     map.closePopup();
     runSimulation(lat, lon);
@@ -151,7 +151,8 @@ onPointSelected(({ lat, lon, fire, popup }) => {
     popup.setContent(wrapper);
     return;
   }
-  L.popup({ className: "sim-popup-wrap", offset: [0, -6], autoPanPadding: [40, 40] })
+  const place = popupPlacement(L.latLng(lat, lon), 90);
+  L.popup({ className: `sim-popup-wrap${place.className}`, autoPan: place.autoPan, offset: [0, -6], autoPanPaddingTopLeft: [40, 120], autoPanPaddingBottomRight: [40, 40] })
     .setLatLng([lat, lon])
     .setContent(box)
     .openOn(map);
@@ -366,7 +367,7 @@ function renderSimPanel() {
   const hoursButtons = SIM_HOURS_OPTIONS.map((h) =>
     `<button type="button" data-hours="${h}" aria-pressed="${h === sim.hours}">${h} год</button>`).join("");
   simPanel.classList.remove("is-busy");
-  simPanel.innerHTML = `${simHead(sim.stub ? `<span class="note-demo" title="Бекенд ще не віддає /api/simulate. Вітер, вологість і температура справжні, модель поширення спрощена.">демо-модель</span>` : "")}
+  simPanel.innerHTML = `${simHead(sim.stub ? `<span class="note-demo" title="Вітер, вологість і температура справжні. Рельєф і гасіння модель не враховує.">спрощена модель</span>` : "")}
     <div class="bp-body">
       <div class="bp-stage sim-stage" aria-label="Об'ємний вигляд симуляції: стовпчики — клітинки, що горять">
         ${windTo == null ? "" : `<div class="sim-stage-wind">${FS.icon("arrow-up").replace("<svg", `<svg style="transform:rotate(${windTo}deg)"`)}вітер ${fmt(w.wind_speed, " км/год")}</div>`}

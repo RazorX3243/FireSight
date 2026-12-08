@@ -244,7 +244,7 @@ p { margin: 0 0 var(--s-3); }
 .chip[aria-pressed="true"], .chip.is-selected { background: var(--text); border-color: var(--text); color: var(--surface); }
 
 /* розділ бічної колонки і панель на карті */
-.panel { padding: var(--s-5) var(--s-6) var(--s-6); border-bottom: 1px solid var(--line); }
+.panel { padding: var(--s-5) var(--s-5) var(--s-3); }
 .panel h2 { font-size: var(--fs-lg); line-height: var(--lh-lg); margin: 0 0 var(--s-3); }
 .float {
   background: var(--surface); color: var(--text);
@@ -298,16 +298,10 @@ p { margin: 0 0 var(--s-3); }
   display: grid; justify-items: start; gap: var(--s-3);
   padding: var(--s-6) 0; color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-sm);
 }
-.empty-state::before {
-  content: ""; width: 72px; height: 1px; background: var(--line-strong);
-  box-shadow: 18px -6px 0 -0.5px var(--line), 40px -3px 0 -0.5px var(--line);
-}
 .empty-state b { color: var(--text); font-size: var(--fs-ui); font-weight: 600; }
 
 /* позначка «демо-дані»: чесно, але тихо */
 .note-demo {
-  display: inline-flex; align-items: center; gap: var(--s-1); padding: 1px var(--s-2);
-  border: 1px dashed var(--line-strong); border-radius: var(--r-sm);
   color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs); white-space: nowrap;
 }
 
@@ -381,7 +375,7 @@ p { margin: 0 0 var(--s-3); }
   background: var(--bg); color: var(--text);
   view-transition-name: page;
 }
-.page-wrap { width: min(100%, var(--page-max)); margin: 0 auto; padding: var(--s-8) var(--gutter) var(--s-10); }
+.page-wrap { width: min(100%, var(--page-max)); margin: 0 auto; padding: var(--s-6) var(--gutter) var(--s-10); }
 #pages h1 { margin-bottom: var(--s-4); max-width: 18ch; }
 .back {
   display: inline-flex; align-items: center; gap: var(--s-2); margin-bottom: var(--s-5);
@@ -391,17 +385,17 @@ p { margin: 0 0 var(--s-3); }
 
 /* розворот: текст ліворуч, карта праворуч (прилипає). «Мій край» і «Пожежа зсередини» */
 .split { display: grid; grid-template-columns: minmax(400px, 44%) minmax(0, 1fr); min-height: 100%; }
-.split-text { position: relative; padding: var(--s-8) var(--s-8) var(--s-10) max(var(--gutter), 4vw); min-width: 0; }
+.split-text { position: relative; padding: var(--s-6) var(--s-6) var(--s-9) max(var(--gutter), 4vw); min-width: 0; }
 .split-map { position: sticky; top: 0; height: calc(100dvh - var(--topbar-h)); border-left: 1px solid var(--line); }
 .page-map { position: absolute; inset: 0; background: var(--map-bg); }
 
 /* факти: число велике, підпис малий; без плашок */
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--s-5); margin: var(--s-5) 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--s-5); margin: var(--s-2) 0 var(--s-5); }
 .facts > div { min-width: 0; }
 .facts span { display: block; color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs); }
 .facts b {
-  display: block; margin: 2px 0; white-space: nowrap;
-  font: 300 2.25rem/1 var(--font-display); font-variation-settings: "FLAR" 100, "VOLM" 40;
+  display: block; margin: 0; white-space: nowrap;
+  font: 600 1.5rem/1.15 var(--font-display); font-variation-settings: "FLAR" 60;
   letter-spacing: -0.025em; font-variant-numeric: tabular-nums;
 }
 .facts .wind-arrow { display: inline-block; margin-right: var(--s-1); }
@@ -525,4 +519,3 @@ p { margin: 0 0 var(--s-3); }
 .kicker { color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-sm); margin-bottom: var(--s-2); } /* надпис над заголовком — гілки C і D мають його прибрати (DESIGN.md §3) */
 
 /* без декоративної рисочки над порожнім станом */
-.empty-state::before { content: none; }

@@ -9,16 +9,16 @@ let reportSimTimer = null;
 
 // Номер пожежної служби залежить від країни; для України — 101 і 112
 const EMERGENCY = {
-  "Україна": "Пожежна служба — <b>101</b>, єдиний номер екстрених служб — <b>112</b>.",
-  "Австралія": "В Австралії всі екстрені служби — <b>000</b>.",
-  "США": "У США всі екстрені служби — <b>911</b>.", "Канада": "У Канаді всі екстрені служби — <b>911</b>.",
-  "Мексика": "У Мексиці екстрені служби — <b>911</b>.", "Бразилія": "У Бразилії пожежна служба — <b>193</b>.",
-  "Індія": "В Індії екстрені служби — <b>112</b>, пожежна — <b>101</b>.", "Китай": "У Китаї пожежна служба — <b>119</b>.",
-  "Індонезія": "В Індонезії екстрені служби — <b>112</b>.",
+  "Україна": "Пожежна служба: <b>101</b>, єдиний номер екстрених служб: <b>112</b>.",
+  "Австралія": "В Австралії всі екстрені служби: <b>000</b>.",
+  "США": "У США всі екстрені служби: <b>911</b>.", "Канада": "У Канаді всі екстрені служби: <b>911</b>.",
+  "Мексика": "У Мексиці екстрені служби: <b>911</b>.", "Бразилія": "У Бразилії пожежна служба: <b>193</b>.",
+  "Індія": "В Індії екстрені служби: <b>112</b>, пожежна: <b>101</b>.", "Китай": "У Китаї пожежна служба: <b>119</b>.",
+  "Індонезія": "В Індонезії екстрені служби: <b>112</b>.",
 };
 function emergencyLine(region) {
   const country = String(region || "").split(", ")[0];
-  return EMERGENCY[country] || "Номер пожежної служби в кожній країні свій; у Європі діє <b>112</b>, в Україні — <b>101</b>.";
+  return EMERGENCY[country] || "Номер пожежної служби в кожній країні свій; у Європі діє <b>112</b>, в Україні: <b>101</b>.";
 }
 
 function pluralUk(n, [one, few, many]) {
@@ -40,7 +40,7 @@ async function renderReport(params) {
   if (reportMap) { reportMap.remove(); reportMap = null; }
   clearInterval(reportSimTimer);
 
-  // Заголовок — одразу, до запитів: на нього перетікає рядок зі списку (view-transition-name: fire-title).
+  // Заголовок — одразу, до запитів.
   const known = !isHist && fireLayer._clusters ? fireLayer._clusters[+id] : null;
   const head0 = isHist ? (historyList?.fires.find((x) => x.id === id)?.name || "Пожежа з історії") : (known?.region?.split(", ").pop() || "Пожежа зараз");
   el.innerHTML = storyShellHtml(isHist, head0);
@@ -88,8 +88,7 @@ function renderStoryData(el, story, isHist) {
   const text = el.querySelector("#report-text");
   reportMap = makePageMap(el.querySelector("#report-map"));
   reportLayer = L.layerGroup().addTo(reportMap);
-  text.innerHTML = `<h2 class="story-data-title">${isHist ? "Як це було" : "Що з цією пожежею зараз"}</h2>
-    ${story.chapters.map((ch, i) => `<section class="chapter" data-i="${i}"><h3>${ch.title}</h3>${ch.html}</section>`).join("")}
+  text.innerHTML = `${story.chapters.map((ch, i) => `<section class="chapter" data-i="${i}"><h2>${ch.title}</h2>${ch.html}</section>`).join("")}
     <div class="chapter-end"></div>`;
 
   let current = -1;
@@ -134,10 +133,10 @@ function simChapter(sim, note) {
           <button type="button" class="simf-play" aria-label="Відтворити">${FS.icon("play")}</button>
           <div class="simf-read"><span>минуло</span><b><span class="simf-h">0</span><small> год</small></b></div>
           <div class="simf-read simf-read-area"><span>згоріло б</span><b><span class="simf-area">0</span><small> га</small></b></div>
-          ${windTo == null ? "" : `<div class="simf-wind" title="Вітер дме з ${compass(dir)} на ${compass(windTo)}">
+          ${windTo == null ? "" : `<div class="simf-wind" title="Вітер дме ${compassFrom(dir)}">
             <svg viewBox="-30 -30 60 60" aria-hidden="true"><circle r="26" class="simf-dial"/><text y="-17" class="simf-n">Пн</text>
               <g class="simf-needle" style="--deg:${windTo}deg"><path d="M0,-20 L5,4 L0,0 L-5,4 Z"/></g></svg>
-            <div><b>${fmt(speed, "")}</b><span>км/год, з ${compass(dir)}</span></div></div>`}
+            <div><b>${fmt(speed, "")} <small>км/год</small></b><span>вітер ${compassFrom(dir)}</span></div></div>`}
         </div>
         <div class="simf-chart">
           <svg viewBox="0 0 ${W} ${HT}" preserveAspectRatio="none" aria-hidden="true">
@@ -193,6 +192,7 @@ function simChapter(sim, note) {
 async function activeStory(c) {
   const { first, last } = clusterTimes(c);
   const w = c.weather || await getJson(`/api/weather?lat=${c.lat.toFixed(4)}&lon=${c.lon.toFixed(4)}`).catch(() => null);
+  if (!c.region) await nameCluster(c);
   const region = c.region || regionFromTimezone(w?.timezone) || `${c.lat.toFixed(2)}°, ${c.lon.toFixed(2)}°`;
   const [risk, sim] = await Promise.all([fetchRisk(c.lat, c.lon).catch(() => null), fetchSimulation(c.lat, c.lon, 24)]);
   const fires = c.members.map((i) => fireLayer.getFire(i));
@@ -205,12 +205,11 @@ async function activeStory(c) {
 
   return {
     title: region.split(", ").slice(1).join(", ") || region,
-    sub: `${region.includes(", ") ? `${escapeHtml(region.split(", ")[0])} · ` : ""}${pts} · востаннє ${timeAgo(last)}`,
+    sub: `${c.where ? `${c.where}, ` : ""}${region.includes(", ") ? `${escapeHtml(region.split(", ")[0])}<br>` : ""}${pts} · востаннє ${timeAgo(last)}`,
     chapters: [
       {
         title: "Що бачить супутник",
-        html: `<p>Кожна точка на карті — піксель 375 × 375 м, де супутник побачив вогонь. Що світліша точка, то потужніша пожежа, як на головній карті.</p>
-          <div class="facts"><div><span>Площа вогню</span><b>≈ ${km1(c.areaKm2)}</b><span>км²</span></div><div><span>Уздовж</span><b>${km1(c.lengthKm)}</b><span>км</span></div><div><span>Найсильніша точка</span><b>${strongest.frp.toFixed(0)}</b><span>МВт</span></div></div>`,
+        html: `<div class="facts"><div><span>Площа вогню</span><b>${km1(c.areaKm2)}</b><span>км²</span></div><div><span>Уздовж</span><b>${km1(c.lengthKm)}</b><span>км</span></div><div><span>Найсильніша точка</span><b>${strongest.frp.toFixed(0)}</b><span>МВт</span></div></div>`,
         map(m, layer) {
           const renderer = L.canvas({ padding: 0.3 });
           fires.forEach((f) => firePointMarker(f, renderer).addTo(layer));
@@ -219,9 +218,8 @@ async function activeStory(c) {
       },
       {
         title: "Погода на місці",
-        html: w ? `<p>Вітер вирішує, куди піде фронт. Стрілка на карті показує, куди він дме.</p>
-          <div class="facts"><div><span>Повітря</span><b>${fmt(w.temperature, "°", 0)}</b></div><div><span>Вологість</span><b>${fmt(w.humidity, "%")}</b></div><div><span>Вітер</span><b>${fmt(w.wind_speed, "")}</b><span>км/год, з ${w.wind_direction == null ? "—" : compass(w.wind_direction)}</span></div></div>
-          ${lvl ? `<p class="story-risk"><span class="risk-swatch" data-level="${lvlN}"></span><span>Ризик пожежі тут: <b>${lvlN} з 5</b>, ${lvl.label.toLowerCase()} (індекс ${risk.score})${risk.stub ? ` <span class="note-demo">демо</span>` : ""}</span></p>` : ""}`
+        html: w ? `<div class="facts"><div><span>Повітря</span><b>${fmt(w.temperature, "°", 0)}</b></div><div><span>Вологість</span><b>${fmt(w.humidity, "%")}</b></div><div><span>Вітер</span><b>${fmt(w.wind_speed, "")}</b><span>км/год${w.wind_direction == null ? "" : `, ${compassFrom(w.wind_direction)}`}</span></div></div>
+          ${lvl ? `<p class="story-risk"><span class="risk-swatch" data-level="${lvlN}"></span><span>Ризик пожежі тут: <b>${lvlN} з 5</b>, ${lvl.label.toLowerCase()} (індекс ${risk.score})${risk.stub ? ` <span class="note-demo">приблизна оцінка</span>` : ""}</span></p>` : ""}`
           : `<div class="empty-state"><b>Погоду не вдалося завантажити</b><span>Сервер погоди не відповів. Спробуйте оновити сторінку пізніше.</span></div>`,
         map(m, layer) {
           const renderer = L.canvas({ padding: 0.3 });
@@ -230,7 +228,7 @@ async function activeStory(c) {
           m.flyTo([c.lat, c.lon], 10, { duration: 1 });
         },
       },
-      simChapter(sim, "Модель бере вітер і вологість просто зараз і показує, яку площу вогонь може охопити за добу, якщо його не гасити."),
+      simChapter(sim, "За добу, якщо вогонь не гасити."),
       {
         title: "Що це означає",
         html: `<p>Якщо поруч є села, люди мають знати напрямок вітру і два шляхи виїзду. ${emergencyLine(region)}</p>
@@ -252,7 +250,7 @@ async function historyStory(f) {
   const rKyiv = Math.sqrt((KYIV_AREA_KM2 * 1e6) / Math.PI);
   const sim = await fetchSimulation(f.lat, f.lon, 24);
   const year = historyYear(f);
-  const demo = historyList?.stub ? ` <span class="note-demo">демо-дані</span>` : "";
+  const demo = historyList?.stub ? ` <span class="note-demo">цифри округлено</span>` : "";
   return {
     title: f.name,
     sub: `${[year, escapeHtml(f.country || "")].filter(Boolean).join(" · ")}${demo}`,
@@ -267,7 +265,7 @@ async function historyStory(f) {
       },
       {
         title: "Масштаб",
-        html: `<p>Вогонь пройшов <b>${formatNumber(f.area_ha)} га</b>, тобто ${kyivComparison(areaKm2)}.</p><p class="muted">Темне коло — площа згарища, пунктир — Київ у тому самому масштабі. Межі кола умовні: справжня пожежа мала неправильну форму.</p>`,
+        html: `<p>Вогонь пройшов <b>${formatNumber(f.area_ha)} га</b>, тобто ${kyivComparison(areaKm2)}.</p><p class="muted">Пунктиром позначено Київ. Форма кола умовна.</p>`,
         map(m, layer) {
           const a = L.circle([f.lat, f.lon], { radius: rArea, color: mapLine("scar"), weight: 2.5, fillColor: mapLine("scar"), fillOpacity: 0.35, interactive: false }).addTo(layer);
           L.circle([f.lat, f.lon], { radius: rKyiv, color: mapLine("on-ink"), weight: 2, dashArray: "6 6", fill: false, interactive: false }).addTo(layer);

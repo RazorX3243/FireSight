@@ -235,15 +235,15 @@ firePopupHtml = function (fire, sourceName) {
       ? "Сумнівна: одна точка з низькою достовірністю. Може бути не вогонь (нагрітий дах, відблиск)."
       : fire.category === 1
         ? "Можливо, невелика або нова пожежа: супутник побачив вогонь лише в одній точці."
-        : "Одна точка, але дуже гаряча — ймовірно, справжня пожежа.";
+        : "Одна точка, але дуже гаряча. Ймовірно, справжня пожежа.";
     return html.replace("</table>", `<tr><td colspan="2" class="fire-popup-note">${note}</td></tr></table>`);
   }
   const area = c.areaKm2 < 10 ? c.areaKm2.toFixed(1) : Math.round(c.areaKm2);
   const rows = `
         <tr><td colspan="2" class="fire-popup-section">Уся пожежа</td></tr>
         <tr><td>Точок супутника</td><td><b>${c.count}</b></td></tr>
-        <tr><td>Площа вогню</td><td>≈ ${area} км²</td></tr>
-        <tr><td>Довжина</td><td>≈ ${c.lengthKm < 1 ? c.lengthKm.toFixed(1) : Math.round(c.lengthKm)} км</td></tr>
+        <tr><td>Площа вогню</td><td>${String(area).replace(".", ",")} км²</td></tr>
+        <tr><td>Довжина</td><td>${c.lengthKm < 1 ? c.lengthKm.toFixed(1).replace(".", ",") : Math.round(c.lengthKm)} км</td></tr>
         <tr><td>Найсильніша точка</td><td>${c.maxFrp.toFixed(1)} МВт</td></tr>
         <tr><td>Сумарна потужність</td><td>${Math.round(c.sumFrp)} МВт</td></tr>
         <tr><td>Центр</td><td>${c.lat.toFixed(3)}°, ${c.lon.toFixed(3)}°</td></tr>`;

@@ -5,6 +5,14 @@
 let firesTop = null;      // найбільші пожежі зараз (групи точок)
 let historyList = null;   // великі пожежі минулого
 
+// Показали чи сховали заводи: рейтинг рахуємо заново, лічильник у легенді теж.
+fireLayer.on("staticsources", () => {
+  firesTop = null;
+  if (!firesInfo || !fireLegend._count) return;
+  FS.motion.countTo(fireLegend._count, fireLayer._count, { duration: 400 });
+  fireLegend._caption.textContent = `${firesWord(fireLayer._count)} за ${periodName(fireSettings.days)}`;
+});
+
 async function getHistoryList() {
   if (!historyList) historyList = await fetchHistoricalFires();
   return historyList;
@@ -14,13 +22,22 @@ async function getTopFires() {
   await whenFiresReady();
   if (!firesTop) {
     firesTop = fireLayer._multiClusters.slice().sort((a, b) => b.count - a.count).slice(0, 9);
-    // Регіон підписуємо за часовим поясом з /api/weather (зворотного геокодування в нас немає).
+    // Підписуємо найближчим містом (js/labels-uk.js), а якщо даних немає — часовим поясом.
     await Promise.all(firesTop.map(async (c) => {
       try { c.weather = await getJson(`/api/weather?lat=${c.lat.toFixed(4)}&lon=${c.lon.toFixed(4)}`); } catch { c.weather = null; }
-      c.region = regionFromTimezone(c.weather?.timezone) || `${c.lat.toFixed(2)}°, ${c.lon.toFixed(2)}°`;
+      await nameCluster(c);
     }));
   }
   return firesTop;
+}
+
+// Назва пожежі: «країна, найближче місто» і як далеко від нього.
+async function nameCluster(c) {
+  const near = await nearestPlace(c.lat, c.lon);
+  if (near) {
+    c.region = [near.country, near.name].filter(Boolean).join(", ");
+    c.where = near.where;
+  } else c.region = regionFromTimezone(c.weather?.timezone) || `${c.lat.toFixed(2)}°, ${c.lon.toFixed(2)}°`;
 }
 
 function clusterTimes(c) {
@@ -32,10 +49,10 @@ function clusterTimes(c) {
 // Окрема маленька карта для сторінки: супутник типово, перемикач підкладок як на головній.
 function makePageMap(el, options = {}) {
   const m = L.map(el, { zoomSnap: 0.25, minZoom: 2, maxZoom: 17, worldCopyJump: false, ...options }).setView([20, 0], 2);
-  const esri = (path) => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${path}/MapServer/tile/{z}/{y}/{x}`, { noWrap: true, maxNativeZoom: 17, attribution: "Tiles &copy; Esri" });
+  const esri = (path, maxNativeZoom = 17) => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${path}/MapServer/tile/{z}/{y}/{x}`, { noWrap: true, maxNativeZoom, attribution: "Tiles &copy; Esri" });
   const bases = {
-    "Супутник": L.layerGroup([esri("World_Imagery"), esri("Reference/World_Boundaries_and_Places")]),
-    "Рельєф": esri("World_Topo_Map"),
+    "Супутник": L.layerGroup([esri("World_Imagery"), new PlaceLabels()]),
+    "Рельєф": L.layerGroup([esri("World_Shaded_Relief", 13), new PlaceLabels({ dark: true })]),
     "Звичайна": L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { noWrap: true, attribution: "&copy; OpenStreetMap" }),
   };
   bases["Супутник"].addTo(m);

@@ -109,7 +109,7 @@ function krajRiskHtml(risk, week, worst) {
         <b class="score-num" id="kraj-score" data-value="0">0</b>
         <div class="score-side">
           <div class="score-level"><span class="risk-swatch" id="kraj-swatch" data-level="${lv}"></span><span class="score-level-text"><span id="kraj-level">${lv} · ${riskLevel(risk.score).label}</span></span></div>
-          <div class="score-when"><span id="kraj-when">сьогодні</span>, індекс 0–100 ${risk.stub ? `<span class="note-demo">демо-дані</span>` : ""}</div>
+          <div class="score-when"><span id="kraj-when">сьогодні</span>, індекс 0–100 ${risk.stub ? `<span class="note-demo" title="Сервер ризику не відповів">приблизна оцінка</span>` : ""}</div>
         </div>
       </div>
       <div class="scale" aria-hidden="true">
@@ -124,7 +124,7 @@ function krajRiskHtml(risk, week, worst) {
       <ol class="week" id="kraj-week">${week.map((d, i) => `<li><button type="button" class="week-day" data-i="${i}" aria-pressed="${i === 0}" aria-label="${krajDayName(d, i)}: ${d.score}, ${riskLevel(d.score).label.toLowerCase()}">
           <span class="week-bar"><span class="risk-swatch" data-level="${krajLevelNum(d.score)}" style="--h:${Math.max(0.06, d.score / 100).toFixed(3)}"></span></span>
           <b>${d.score}</b><small>${krajDayName(d, i)}</small></button></li>`).join("")}</ol>
-      ${worst ? (worst.score < 20 ? `<p class="lead week-note">Увесь тиждень ризик низький: найвищий бал — ${worst.score} з 100.</p>` : `<p class="lead week-note">Найнебезпечніший день — <b>${krajDayName(worst, week.indexOf(worst), true)}</b>, ${worst.score} з 100.</p>`) : ""}
+      ${worst ? (worst.score < 20 ? `<p class="lead week-note">Увесь тиждень ризик низький: найвищий бал ${worst.score} зі 100.</p>` : `<p class="lead week-note">Найнебезпечніший день: <b>${krajDayName(worst, week.indexOf(worst), true)}</b>, ${worst.score} з 100.</p>`) : ""}
     </section>` : ""}`;
 }
 
@@ -148,7 +148,7 @@ function krajNearHtml(near, place) {
   const top = near.slice(0, 6);
   return `<section class="kraj-block" aria-label="Пожежі поруч">
     <h2>Пожежі в радіусі ${KRAJ_RADIUS_KM} км</h2>
-    <p class="lead">Супутник бачив <b>${near.length}</b> ${krajPlural(near.length, "точку", "точки", "точок")} вогню. Найближча — за <b>${near[0].d.toFixed(1)} км</b> на ${compass(bearingDeg(place.lat, place.lon, near[0].f.lat, near[0].f.lon))}.</p>
+    <p class="lead">Супутник бачив <b>${near.length}</b> ${krajPlural(near.length, "точку", "точки", "точок")} вогню. Найближча за <b>${km1(near[0].d)} км</b> на ${compass(bearingDeg(place.lat, place.lon, near[0].f.lat, near[0].f.lon))}.</p>
     <div class="near-strip" id="kraj-strip" aria-hidden="true">
       <div class="near-strip-axis"></div>
       ${near.slice(0, 400).map(({ d, f }, i) => `<span class="near-strip-pt" style="--v:${(d / KRAJ_RADIUS_KM * 100).toFixed(2)};--delay:${Math.min(500, i * 4)}ms;--y:${((i * 37) % 11) - 5}px"><span class="fire-dot" data-class="${frpClass(f.frp) + 1}"></span></span>`).join("")}
@@ -156,9 +156,9 @@ function krajNearHtml(near, place) {
       <div class="near-strip-ticks"><span>${escapeHtml(place.name)}</span><span>50 км</span><span>100 км</span><span>${KRAJ_RADIUS_KM} км</span></div>
     </div>
     <ul class="near-list" id="kraj-near">${top.map(({ i, d, f }) => `<li><button type="button" data-i="${i}">
-      <span class="fire-dot" data-class="${frpClass(f.frp) + 1}"></span><span class="near-d">${d.toFixed(1)} км</span><span>${compass(bearingDeg(place.lat, place.lon, f.lat, f.lon))}</span><span class="near-meta">${f.frp.toFixed(0)} МВт · ${timeAgo(f.time)}</span>
+      <span class="fire-dot" data-class="${frpClass(f.frp) + 1}"></span><span class="near-d">${km1(d)} км</span><span>на ${compass(bearingDeg(place.lat, place.lon, f.lat, f.lon))}</span><span class="near-meta">${f.frp.toFixed(0)} МВт · ${timeAgo(f.time)}</span>
     </button></li>`).join("")}</ul>
-    ${near.length > top.length ? `<p class="muted" style="margin-top:var(--s-2)">Ще ${near.length - top.length} — на карті поруч.</p>` : ""}
+    ${near.length > top.length ? `<p class="muted" style="margin-top:var(--s-2)">Ще ${near.length - top.length} на карті поруч.</p>` : ""}
   </section>`;
 }
 

@@ -6,7 +6,7 @@
 .bp-head { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); margin-bottom: var(--s-3); }
 .bp-head h2 { margin: 0; }
 .bp-sub {
-  margin: var(--s-6) 0 var(--s-3); padding-top: var(--s-4); border-top: 1px solid var(--line);
+  margin: var(--s-5) 0 var(--s-2);
   display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3);
   font: 600 var(--fs-ui)/var(--lh-ui) var(--font-body); color: var(--text);
 }
@@ -33,7 +33,7 @@
 .rp-score { display: flex; align-items: baseline; gap: var(--s-1); }
 .rp-score-num {
   min-width: 2ch; text-align: right;
-  font: 300 5.25rem/0.8 var(--font-display); font-variation-settings: "FLAR" 100, "VOLM" 70;
+  font: 600 3rem/0.9 var(--font-display); font-variation-settings: "FLAR" 60;
   letter-spacing: -0.045em; font-variant-numeric: tabular-nums; color: var(--text);
 }
 .rp-score-of { color: var(--muted); font-size: var(--fs-sm); }
@@ -177,7 +177,7 @@
 .rl-levels li { display: grid; grid-template-columns: 28px 10px minmax(0, 1fr) auto; align-items: center; gap: var(--s-2); white-space: nowrap; }
 .rl-levels b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .rl-range { color: var(--muted); font-variant-numeric: tabular-nums; }
-.rl-hover { display: flex; align-items: center; gap: var(--s-2); min-height: 20px; margin-top: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); color: var(--muted); }
+.rl-hover { display: flex; align-items: center; gap: var(--s-2); min-height: 20px; margin-top: var(--s-2); color: var(--muted); }
 .rl-hover b { color: var(--text); font: 600 var(--fs-sm)/1 var(--font-display); font-variant-numeric: tabular-nums; }
 .rl-hover .risk-swatch { width: 20px; height: 12px; }
 .risk-overlay { transition: opacity 420ms linear; }
@@ -186,7 +186,7 @@
 /* ================= симуляція ================= */
 .sim-popup-wrap .leaflet-popup-content { margin: var(--s-3) var(--s-4); }
 .sim-popup { text-align: center; }
-.sim-popup-inline { margin-top: var(--s-3); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+.sim-popup-inline { margin-top: var(--s-3); }
 .sim-popup-hint { margin-top: var(--s-2); color: var(--muted); font-size: var(--fs-xs); }
 
 /* точка займання: хрестик і кільце, що розходиться */
@@ -221,7 +221,7 @@
 .sim-player { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s-3); }
 .sim-clock { display: flex; align-items: baseline; gap: var(--s-2); }
 .sim-clock b {
-  min-width: 2ch; font: 300 2.5rem/0.9 var(--font-display); font-variation-settings: "FLAR" 100, "VOLM" 50;
+  min-width: 2ch; font: 600 1.75rem/1 var(--font-display); font-variation-settings: "FLAR" 60;
   letter-spacing: -0.03em; font-variant-numeric: tabular-nums;
 }
 .sim-clock span { color: var(--muted); font-size: var(--fs-sm); }
@@ -292,7 +292,7 @@
 
 /* Над картою — одна картка внизу зліва: тиждень прогнозу і лічильник пожеж зливаються в один блок */
 .leaflet-bottom.leaflet-left .forecast-control { margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-.leaflet-bottom.leaflet-left .forecast-control + .fire-legend { margin-top: 0; width: 400px; border-top: 1px solid var(--line); border-top-left-radius: 0; border-top-right-radius: 0; }
+.leaflet-bottom.leaflet-left .forecast-control + .fire-legend { margin-top: 0; width: 400px; border-top-left-radius: 0; border-top-right-radius: 0; }
 .leaflet-bottom.leaflet-left .forecast-control + .fire-legend .fl-body { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); align-items: end; }
 /* легенда ризику компактніша: діапазони — у підказці */
 @media (min-width: 801px) { .risk-legend .rl-range { display: none; } .risk-legend { width: 200px; } }

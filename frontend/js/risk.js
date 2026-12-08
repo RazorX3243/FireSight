@@ -82,7 +82,7 @@ function buildRiskView() {
       <span class="rp-day-name"></span><span class="rp-day-date"></span>
     </button>`).join("");
 
-  riskPanel.innerHTML = `${riskHead(`<span class="note-demo" hidden title="Сервер не відповів на /api/risk. Температура, вологість і вітер справжні, решта вигадана.">демо-дані</span>`)}
+  riskPanel.innerHTML = `${riskHead(`<span class="note-demo" hidden title="Сервер не відповів на /api/risk. Температура, вологість і вітер справжні, решту підставлено для прикладу.">приблизна оцінка</span>`)}
     <div class="bp-body">
       <div class="rp-hero">
         <div class="rp-score"><span class="rp-score-num">0</span><span class="rp-score-of">/100</span></div>
@@ -97,7 +97,7 @@ function buildRiskView() {
       <p class="muted small rp-fwi" hidden></p>
       <div class="bp-sub">Чому так <small>дані, з яких рахує модель</small></div>
       <ul class="rp-factors">${factors}</ul>
-      <div class="bp-sub">7 днів <small>клік — показати день на карті</small></div>
+      <div class="bp-sub">7 днів </div>
       <div class="rp-week" role="group" aria-label="Прогноз ризику на 7 днів"><div class="rp-week-guides">${guides}</div>${days}</div>
       <p class="muted small rp-week-hint" hidden></p>
     </div>`;
