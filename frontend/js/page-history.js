@@ -37,7 +37,7 @@ async function renderHistoryList() {
       <header class="hist-intro">
         <h1>Великі пожежі минулого</h1>
         <p class="lead">${fires.length} ${pluralUk(fires.length, ["пожежа", "пожежі", "пожеж"])}, від меншої до більшої. Темне коло — справжня площа згарища, пунктир — Київ (${formatNumber(KYIV_AREA_KM2)} км²) у тому самому масштабі. Кожна попередня пожежа лишається кільцем усередині наступної.</p>
-        ${historyList.stub ? `<p class="note-demo">Демо-дані: відомі пожежі з відкритих джерел, округлено</p>` : ""}
+        ${historyList.stub ? `<p class="note-demo">Дані з відкритих джерел, округлено</p>` : ""}
       </header>
         <ol class="hist-list">
           ${fires.map((f, i) => {

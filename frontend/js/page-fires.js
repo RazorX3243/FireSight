@@ -19,14 +19,20 @@ function firesSkeletonHtml() {
   return `<span class="sr-only">Завантаження списку пожеж…</span>` + `<li class="sk-rank" aria-hidden="true"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></li>`.repeat(4);
 }
 
-function firesRowHtml(c, n, maxCount) {
+// Однакові регіони (їх підписано за часовим поясом) розрізняємо координатами.
+function firesCoords(c) {
+  const f = (v) => Math.abs(v).toFixed(1).replace(".", ",");
+  return `${f(c.lat)}° ${c.lat < 0 ? "пд." : "пн."} ш., ${f(c.lon)}° ${c.lon < 0 ? "зх." : "сх."} д.`;
+}
+
+function firesRowHtml(c, n, maxCount, dup = false) {
   const counts = firesClassCounts(c);
   const { last } = clusterTimes(c);
   const idx = fireLayer._clusters.indexOf(c);
   const word = firesPlural(c.count, "точка", "точки", "точок");
   return `<li><a class="rank-row" href="#fire/c/${idx}" aria-label="${n + 1}. ${escapeHtml(c.region)}: ${c.count} ${word} вогню">
     <span class="rank-n">${n + 1}</span>
-    <span class="rank-place">${escapeHtml(c.region)}</span>
+    <span class="rank-place">${escapeHtml(c.region)}${dup && c.lat != null ? `<small class="rank-where">${firesCoords(c)}</small>` : ""}</span>
     <span class="rank-count"><b>${c.count.toLocaleString("uk-UA")}</b><small>${word} вогню</small></span>
     <span class="heat" style="--w:${(c.count / maxCount).toFixed(3)};--delay:${Math.min(420, n * 50 + n * n * 4)}ms" title="${counts.map((k, i) => `${FRP_CLASSES[i].label}: ${k}`).join("; ")}">${counts.map((k, i) => (k ? `<i data-class="${i + 1}" style="--n:${k}"></i>` : "")).join("")}</span>
     <span class="rank-meta"><span>≈ ${c.areaKm2.toFixed(1)} км²</span><span>${c.lengthKm.toFixed(1)} км уздовж</span><span>${Math.round(c.sumFrp).toLocaleString("uk-UA")} МВт разом</span><span>останнє спостереження ${timeAgo(last)}</span><span class="rank-go">Пожежа зсередини ${FS.icon("external", "icon-sm")}</span></span>
@@ -41,7 +47,7 @@ async function renderFiresList() {
         <h1>Найбільші пожежі за добу</h1>
         <p class="lead">Супутник VIIRS бачить Землю «пікселями» 375 × 375 м. Велика пожежа — це багато сусідніх гарячих пікселів. Нижче — девʼять найбільших за останню добу.</p>
       </div>
-      <ul class="fires-legend" aria-label="Потужність точок">${FRP_CLASSES.map((c, i) => `<li><span class="fire-dot" data-class="${i + 1}"></span>${c.label}</li>`).join("")}</ul>
+      <ul class="fires-legend" aria-label="Потужність точок">${FRP_CLASSES.map((c, i) => `<li><span class="fire-dot" data-class="${i + 1}"></span>${c.label}</li>`).join("")}<li class="fires-legend-note">як розжарений метал: темно-червоне — слабше, світле — сильніше</li></ul>
     </div>
     <ol class="rank" id="fires-rank" aria-busy="true">${firesSkeletonHtml()}</ol>
     <p class="muted small" id="fires-src" style="margin-top:var(--s-4)"></p>
@@ -63,7 +69,9 @@ async function renderFiresList() {
     return;
   }
   const maxCount = top[0].count;
-  list.innerHTML = top.map((c, n) => firesRowHtml(c, n, maxCount)).join("");
+  const seen = {};
+  top.forEach((c) => { seen[c.region] = (seen[c.region] || 0) + 1; });
+  list.innerHTML = top.map((c, n) => firesRowHtml(c, n, maxCount, seen[c.region] > 1)).join("");
   el.querySelector("#fires-src").textContent = `Джерело: ${firesInfo?.source_name ?? "NASA FIRMS"}. Регіон підписано за часовим поясом місця.`;
 
   FS.motion.revealGroup(list.children, { step: 45, max: 420, duration: FS.motion.ms("--d-panel") });

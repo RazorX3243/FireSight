@@ -7,7 +7,7 @@
 .search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); display: grid; color: var(--on-ink-muted); pointer-events: none; }
 .search input {
   flex: 1; min-width: 0; height: 36px; padding: 0 var(--s-4) 0 34px;
-  border: 1px solid oklch(95% 0.015 335 / 0.18); border-radius: var(--r-pill);
+  border: 1px solid oklch(95% 0.015 335 / 0.18); border-radius: var(--r-round);
   background: oklch(95% 0.015 335 / 0.08); color: var(--on-ink); font-size: var(--fs-ui);
   transition: background-color var(--d-fast) ease, border-color var(--d-fast) ease;
 }
@@ -16,7 +16,7 @@
 .search input:focus-visible { outline: none; background: oklch(95% 0.015 335 / 0.14); border-color: var(--accent-on-ink); }
 .search button {
   position: relative; display: inline-flex; align-items: center; gap: var(--s-1);
-  height: 36px; padding: 0 var(--s-4); border: 0; border-radius: var(--r-pill);
+  height: 36px; padding: 0 var(--s-4); border: 0; border-radius: var(--r-round);
   background: var(--accent-on-ink); color: var(--ink); font: 600 var(--fs-ui)/1 var(--font-body); cursor: pointer;
   transition: transform var(--d-press) var(--ease-out), filter var(--d-fast) ease;
 }
@@ -231,7 +231,7 @@ body:not(.has-point) #point-panel h2::before {
   transition: background-color var(--d-fast) ease, color var(--d-fast) ease, transform var(--d-press) var(--ease-out);
 }
 .dock-chip .icon { width: 16px; height: 16px; }
-.dock-chip:hover:not(:disabled) { color: var(--text); }
+.dock-chip:not([aria-pressed="true"]):hover:not(:disabled) { color: var(--text); }
 .dock-chip:active:not(:disabled) { transform: scale(0.96); }
 .dock-chip[aria-pressed="true"] { background: var(--text); color: var(--surface); }
 .dock-chip:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -247,7 +247,7 @@ body:not(.has-point) #point-panel h2::before {
 .dock-btn .icon { width: 18px; height: 18px; }
 .dock-btn:active { transform: scale(0.97); }
 .dock-btn[aria-expanded="true"] { background: var(--text); color: var(--surface); }
-.fire-filters-count { min-width: 18px; padding: 0 5px; border-radius: var(--r-pill); background: var(--accent); color: var(--on-accent); font: 600 11px/18px var(--font-body); text-align: center; font-variant-numeric: tabular-nums; }
+.fire-filters-count { min-width: 18px; padding: 0 5px; border-radius: var(--r-round); background: var(--accent); color: var(--on-accent); font: 600 11px/18px var(--font-body); text-align: center; font-variant-numeric: tabular-nums; }
 
 .dock-pop {
   position: absolute; right: 0; top: calc(100% + var(--s-2)); z-index: 2;
@@ -367,3 +367,5 @@ body:not(.has-point) #point-panel h2::before {
   .class-bar .fill { transition: none; }
   .leaflet-popup.fire-popup-wrap { animation: none; }
 }
+/* перемикач підкладки на картах сторінок — як шари на головній */
+.page-base .dock-chip { padding: 0 var(--s-3); }

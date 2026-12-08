@@ -91,7 +91,7 @@
 /* =============== «Історія»: мірило шрамів =============== */
 .hist-page { width: min(100%, var(--page-max)); margin: 0 auto; padding: var(--s-8) var(--gutter) 0; }
 .hist-intro { max-width: 760px; padding-bottom: var(--s-7); }
-#pages .hist-intro h1 { max-width: 12ch; font: 600 var(--fs-display)/0.95 var(--font-display); font-variation-settings: "FLAR" 60; letter-spacing: -0.03em; text-wrap: balance; }
+#pages .hist-intro h1 { max-width: 16ch; font: 600 clamp(2.25rem, 1.4rem + 3vw, 3.5rem)/1 var(--font-display); font-variation-settings: "FLAR" 60; letter-spacing: -0.03em; text-wrap: balance; }
 .hist-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 46%); gap: var(--s-8); align-items: start; }
 .hist-list { margin: 0; padding: 0 0 40vh; list-style: none; }
 .hist-entry {
@@ -188,3 +188,10 @@
 
 .hist-intro .note-demo { white-space: normal; }
 @media (max-width: 800px) { .hist-kyiv-label { display: none; } }
+
+/* числа симуляції мають сталу ширину: блок вітру не перестрибує, коли гектарів стає більше */
+.simf-h, .simf-area { display: inline-block; text-align: left; }
+.simf-h { min-width: 2ch; }
+.simf-area { min-width: 5.2ch; }
+.simf-top { flex-wrap: nowrap; gap: var(--s-5); }
+@media (max-width: 800px) { .simf-top { flex-wrap: wrap; } }

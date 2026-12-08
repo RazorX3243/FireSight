@@ -124,7 +124,7 @@ function krajRiskHtml(risk, week, worst) {
       <ol class="week" id="kraj-week">${week.map((d, i) => `<li><button type="button" class="week-day" data-i="${i}" aria-pressed="${i === 0}" aria-label="${krajDayName(d, i)}: ${d.score}, ${riskLevel(d.score).label.toLowerCase()}">
           <span class="week-bar"><span class="risk-swatch" data-level="${krajLevelNum(d.score)}" style="--h:${Math.max(0.06, d.score / 100).toFixed(3)}"></span></span>
           <b>${d.score}</b><small>${krajDayName(d, i)}</small></button></li>`).join("")}</ol>
-      ${worst ? `<p class="lead week-note">Найнебезпечніший день — <b>${krajDayName(worst, week.indexOf(worst), true)}</b>, ${worst.score} з 100.</p>` : ""}
+      ${worst ? (worst.score < 20 ? `<p class="lead week-note">Увесь тиждень ризик низький: найвищий бал — ${worst.score} з 100.</p>` : `<p class="lead week-note">Найнебезпечніший день — <b>${krajDayName(worst, week.indexOf(worst), true)}</b>, ${worst.score} з 100.</p>`) : ""}
     </section>` : ""}`;
 }
 
@@ -136,7 +136,7 @@ function krajWeatherHtml(weather) {
     <div class="facts">
       <div><span>Повітря</span><b>${fmt(weather.temperature, "°", 0)}</b></div>
       <div><span>Вологість</span><b>${fmt(weather.humidity, "%")}</b></div>
-      <div><span>Вітер, км/год</span><b>${windTo == null ? "" : `<span class="dial" aria-hidden="true"><span class="dial-needle" data-deg="${windTo}"></span></span>`}${fmt(weather.wind_speed, "")}</b><span>${weather.wind_direction == null ? "" : `дме з ${compass(weather.wind_direction)} на ${compass(windTo)}`}</span></div>
+      <div><span>Вітер, км/год</span><b>${windTo == null ? "" : `<span class="dial" aria-hidden="true"><span class="dial-needle" data-deg="${windTo}"></span></span>`}${fmt(weather.wind_speed, "")}</b><span>${weather.wind_direction == null ? "" : `дме ${compassFrom(weather.wind_direction)}`}</span></div>
     </div></section>`;
 }
 
@@ -210,7 +210,7 @@ async function renderKraj(params) {
     ${krajWeatherHtml(weather)}
     ${fireLayer._clusters ? krajNearHtml(near, place) : `<section class="kraj-block"><h2>Пожежі поруч</h2><div class="kraj-error" role="alert">Дані про пожежі ще не завантажились.<button type="button" class="btn-quiet" id="kraj-retry">Спробувати ще раз</button></div></section>`}
     ${score == null ? "" : `<section class="kraj-block"><h2>Що робити зараз</h2>
-      <ol class="kraj-steps">${krajAdvice(Math.max(score, worst?.score ?? 0)).map((t) => `<li>${t}</li>`).join("")}</ol>
+      ${((steps) => steps.length > 1 ? `<ol class="kraj-steps">${steps.map((t) => `<li>${t}</li>`).join("")}</ol>` : `<p class="lead">${steps[0]}</p>`)(krajAdvice(Math.max(score, worst?.score ?? 0)))}
       <a class="more-link" href="#advice">Усі поради й екстрені номери ${FS.icon("external", "icon-sm")}</a></section>`}
     <div class="row-btns">
       <button type="button" class="btn" id="kraj-share">${FS.icon("share", "icon-sm")}Поділитися</button>

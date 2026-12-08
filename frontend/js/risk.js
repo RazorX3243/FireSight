@@ -95,7 +95,7 @@ function buildRiskView() {
       <div class="rp-scale" role="img">${segments}<div class="rp-marker-track"><span class="rp-marker"></span></div></div>
       <div class="rp-ticks">${ticks}</div>
       <p class="muted small rp-fwi" hidden></p>
-      <div class="bp-sub">Чому так <small>зараз у точці</small></div>
+      <div class="bp-sub">Чому так <small>дані, з яких рахує модель</small></div>
       <ul class="rp-factors">${factors}</ul>
       <div class="bp-sub">7 днів <small>клік — показати день на карті</small></div>
       <div class="rp-week" role="group" aria-label="Прогноз ризику на 7 днів"><div class="rp-week-guides">${guides}</div>${days}</div>

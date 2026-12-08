@@ -94,9 +94,11 @@
 
   /* форма і глибина */
   --r-sm: 4px;
-  --r-md: 10px;
-  --r-pill: 999px;
-  --shadow-float: 0 1px 0 oklch(24% 0.05 320 / 0.06), 0 10px 28px -6px oklch(24% 0.05 320 / 0.22);
+  --r-md: 4px;
+  --r-pill: 3px;   /* чипи, вкладки, кнопки: прямокутні, як плашки ризику */
+  --r-round: 999px; /* лише пошук і «Знайти» */
+  /* тверда тонка рамка замість м'якої «хмарної» тіні: картки лежать на карті, як наклейки */
+  --shadow-float: 0 0 0 1px oklch(24% 0.05 320 / 0.16), 0 2px 0 oklch(24% 0.05 320 / 0.10);
 
   /* рух */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -521,3 +523,6 @@ p { margin: 0 0 var(--s-3); }
 /* ================= 9. Друк і без JS ================= */
 @media print { .topbar, #pages { position: static; } }
 .kicker { color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-sm); margin-bottom: var(--s-2); } /* надпис над заголовком — гілки C і D мають його прибрати (DESIGN.md §3) */
+
+/* без декоративної рисочки над порожнім станом */
+.empty-state::before { content: none; }

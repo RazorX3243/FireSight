@@ -289,3 +289,10 @@
   .sim-ignition i { animation: none; opacity: 0; }
   .risk-overlay { transition: opacity var(--d-fast) linear; }
 }
+
+/* Над картою — одна картка внизу зліва: тиждень прогнозу і лічильник пожеж зливаються в один блок */
+.leaflet-bottom.leaflet-left .forecast-control { margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.leaflet-bottom.leaflet-left .forecast-control + .fire-legend { margin-top: 0; width: 400px; border-top: 1px solid var(--line); border-top-left-radius: 0; border-top-right-radius: 0; }
+.leaflet-bottom.leaflet-left .forecast-control + .fire-legend .fl-body { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); align-items: end; }
+/* легенда ризику компактніша: діапазони — у підказці */
+@media (min-width: 801px) { .risk-legend .rl-range { display: none; } .risk-legend { width: 200px; } }

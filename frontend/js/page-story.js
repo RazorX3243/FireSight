@@ -6,6 +6,21 @@ let reportLayer = null;
 let reportObserver = null;
 let reportSimTimer = null;
 
+
+// Номер пожежної служби залежить від країни; для України — 101 і 112
+const EMERGENCY = {
+  "Україна": "Пожежна служба — <b>101</b>, єдиний номер екстрених служб — <b>112</b>.",
+  "Австралія": "В Австралії всі екстрені служби — <b>000</b>.",
+  "США": "У США всі екстрені служби — <b>911</b>.", "Канада": "У Канаді всі екстрені служби — <b>911</b>.",
+  "Мексика": "У Мексиці екстрені служби — <b>911</b>.", "Бразилія": "У Бразилії пожежна служба — <b>193</b>.",
+  "Індія": "В Індії екстрені служби — <b>112</b>, пожежна — <b>101</b>.", "Китай": "У Китаї пожежна служба — <b>119</b>.",
+  "Індонезія": "В Індонезії екстрені служби — <b>112</b>.",
+};
+function emergencyLine(region) {
+  const country = String(region || "").split(", ")[0];
+  return EMERGENCY[country] || "Номер пожежної служби в кожній країні свій; у Європі діє <b>112</b>, в Україні — <b>101</b>.";
+}
+
 function pluralUk(n, [one, few, many]) {
   const a = Math.abs(n) % 100, b = a % 10;
   if (a > 10 && a < 20) return many;
@@ -135,7 +150,7 @@ function simChapter(sim, note) {
           <input type="range" min="0" max="${H}" step="1" value="0" aria-label="Година симуляції">
         </div>
         <div class="simf-ticks">${ticks.map((t) => `<span style="left:${(t / H) * 100}%">${t}</span>`).join("")}</div>
-        ${sim.stub ? `<p class="note-demo">Демо: спрощена модель, поки сервер не рахує справжню</p>` : ""}
+        ${sim.stub ? `<p class="note-demo">Спрощена модель: вітер і вологість зараз, без рельєфу й гасіння</p>` : ""}
       </div>`,
     map(m, layer, section) {
       const renderer = L.canvas({ padding: 0.3 });
@@ -218,7 +233,7 @@ async function activeStory(c) {
       simChapter(sim, "Модель бере вітер і вологість просто зараз і показує, яку площу вогонь може охопити за добу, якщо його не гасити."),
       {
         title: "Що це означає",
-        html: `<p>Якщо поруч є села, люди мають знати напрямок вітру і два шляхи виїзду. Пожежна служба — <b>101</b>, єдиний номер екстрених служб — <b>112</b>.</p>
+        html: `<p>Якщо поруч є села, люди мають знати напрямок вітру і два шляхи виїзду. ${emergencyLine(region)}</p>
           <div class="row-btns"><a class="btn-main" href="#kraj/${c.lat.toFixed(4)},${c.lon.toFixed(4)},${encodeURIComponent(region.split(", ")[1] || "Місце пожежі")}">Ризик на тиждень тут</a><a class="btn-ghost" href="#fires">Інші пожежі</a></div>`,
         map(m, layer) {
           const renderer = L.canvas({ padding: 0.3 });

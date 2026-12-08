@@ -73,6 +73,20 @@ function glowSprite(cls, r, dpr) {
   });
 }
 
+// Жарина для огляду здалеку: без білого центру, тож там, де тисячі пожеж,
+// сяйво густішає до жовтогарячого, а не засвічується в білу пляму.
+function emberSprite(r, dpr) {
+  return cachedSprite(`ember:${r}:${dpr}`, r * 2 * dpr, (ctx, c) => {
+    const g = ctx.createRadialGradient(c, c, 0, c, c, c);
+    g.addColorStop(0, rgba(FRP_RGB[2], 1));
+    g.addColorStop(0.3, rgba(FRP_RGB[1], 0.75));
+    g.addColorStop(0.65, rgba(FRP_RGB[0], 0.2));
+    g.addColorStop(1, rgba(FRP_RGB[0], 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, c * 2, c * 2);
+  });
+}
+
 // Цятка для світлої підкладки: жаркий центр у темному кільці.
 function haloGlowSprite(r, dpr) {
   return cachedSprite(`halo:${r}:${dpr}`, r * 2 * dpr, (ctx, c) => {
@@ -342,11 +356,12 @@ FireLayer.include({
   // звичайна, з темною облямівкою --fire-halo: густота читається як темні плями з жаром.
   _drawGlowOverview(ctx, view) {
     const light = isLightBase();
-    const sprite = light ? haloGlowSprite(7, OVERVIEW_RES) : glowSprite(2, 7, OVERVIEW_RES);
+    // Звичайне накладання замість «lighter»: густота видна, але не вигорає в біле.
+    const sprite = light ? haloGlowSprite(7, OVERVIEW_RES) : emberSprite(view.zoom < 3 ? 5 : 6, OVERVIEW_RES);
     const half = sprite.width / 2;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalCompositeOperation = light ? "source-over" : "lighter";
-    ctx.globalAlpha = light ? 0.55 : Math.min(0.5, 0.14 + Math.max(0, view.zoom - 2) * 0.09);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = light ? 0.55 : Math.min(0.65, 0.42 + Math.max(0, view.zoom - 2) * 0.08);
     const m = 10;
     for (let i = 0; i < this._count; i++) {
       const px = this._x[i] * view.scale - view.ox;

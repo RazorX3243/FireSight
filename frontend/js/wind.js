@@ -130,7 +130,7 @@
       this._nodes = nodes;
       if (!nodes.length) { fireLegend.setWind("Вітер: немає даних для цієї області"); this._hide(); return; }
       const max = Math.max(...nodes.map((n) => n.speed));
-      fireLegend.setWind(`Вітер · Open-Meteo, ${nodes.length} точок, до ${Math.round(max)} км/год`);
+      fireLegend.setWind(`Вітер · Open-Meteo, ${nodes.length} ${((n) => (n % 10 === 1 && n % 100 !== 11) ? "точка" : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? "точки" : "точок")(nodes.length)}, до ${Math.round(max)} км/год`);
       this._setup();
       this._run();
     },

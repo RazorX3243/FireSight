@@ -273,6 +273,9 @@ window.FS = window.FS || {};
     if (done || started) return;
     started = true;
     setInert(true);
+    // Підпис видно одразу: поки вантажиться глобус, людина вже знає, що це за сайт.
+    copyShown = true;
+    el.copy.classList.add("is-in");
     el.skip.focus({ preventScroll: true });
     placeMap(Z_HANDOFF);
     pollFires();

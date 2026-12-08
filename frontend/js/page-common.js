@@ -39,7 +39,33 @@ function makePageMap(el, options = {}) {
     "Звичайна": L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { noWrap: true, attribution: "&copy; OpenStreetMap" }),
   };
   bases["Супутник"].addTo(m);
-  L.control.layers(bases, null, { position: "topright", collapsed: false }).addTo(m);
+  // Той самий вигляд, що й шари на головній карті: рядок чипів, активний — темний.
+  const BaseSwitch = L.Control.extend({
+    options: { position: "topright" },
+    onAdd(map) {
+      const box = L.DomUtil.create("div", "dock-layers page-base");
+      box.setAttribute("role", "radiogroup");
+      box.setAttribute("aria-label", "Підкладка");
+      let current = "Супутник";
+      const buttons = Object.keys(bases).map((name) => {
+        const b = L.DomUtil.create("button", "dock-chip", box);
+        b.type = "button";
+        b.textContent = name;
+        b.setAttribute("aria-pressed", String(name === current));
+        b.addEventListener("click", () => {
+          if (name === current) return;
+          map.removeLayer(bases[current]);
+          bases[name].addTo(map);
+          current = name;
+          buttons.forEach((x) => x.setAttribute("aria-pressed", String(x.textContent === name)));
+        });
+        return b;
+      });
+      L.DomEvent.disableClickPropagation(box);
+      return box;
+    },
+  });
+  new BaseSwitch().addTo(m);
   L.control.scale({ imperial: false }).addTo(m);
   return m;
 }
