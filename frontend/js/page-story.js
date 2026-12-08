@@ -71,7 +71,7 @@ async function renderReport(params) {
 
   // Заголовок — одразу, до запитів: на нього перетікає рядок зі списку (view-transition-name: fire-title).
   const known = !isHist && fireLayer._clusters ? fireLayer._clusters[+id] : null;
-  const head0 = isHist ? (historyList?.fires.find((x) => x.id === id)?.name || "Пожежа з історії") : (known?.region?.split(" · ").pop() || "Пожежа зараз");
+  const head0 = isHist ? (historyList?.fires.find((x) => x.id === id)?.name || "Пожежа з історії") : (known?.region?.split(", ").pop() || "Пожежа зараз");
   el.innerHTML = storyShellHtml(isHist, head0);
   const hero = el.querySelector(".story-hero");
   startStory(hero);
@@ -189,13 +189,19 @@ function startStory(hero) {
   // Палітра сторінки йде за етапом: тло підписів = небо сцени, текст світлий або темний за світлотою неба.
   const pal = Object.fromEntries(FS.STORY_STAGES.map((k) => [k, FS.rgb(`story-${k}-sky`)]));
   const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const INK = FS.rgb("ink"), PAPER = FS.rgb("on-ink");
   let lastDark = null, lastActive = -1;
   const apply = (s) => {
     run.forest.setProgress(s);
     const { a, b, t } = FS.storyPaletteAt ? FS.storyPaletteAt(s) : { a: "alive", b: "alive", t: 0 };
-    const sky = pal[a].map((v, i) => Math.round(v + (pal[b][i] - v) * t));
+    let sky = pal[a].map((v, i) => v + (pal[b][i] - v) * t);
+    // Між етапами небо проходить середню світлоту, де жоден текст не читається.
+    // Тому табличку відсуваємо від середини: світлу — до Y ≥ 0.44, темну — до Y ≤ 0.05 (WCAG 4.5:1 і для приглушеного тексту).
+    const dark = lum(sky) < 0.2;
+    const toward = dark ? INK : PAPER, ok = (c) => (dark ? lum(c) <= 0.05 : lum(c) >= 0.44);
+    for (let k = 0; k < 20 && !ok(sky); k++) sky = sky.map((v, i) => v + (toward[i] - v) * 0.1);
+    sky = sky.map(Math.round);
     pin.style.setProperty("--st-sky", `rgb(${sky.join(",")})`);
-    const dark = lum(sky) < 0.28;
     if (dark !== lastDark) { pin.classList.toggle("is-dark", dark); lastDark = dark; }
     // шапка — лише на початку; підписи: проявляються сканом згори, холонуть із розмиттям
     const hk = Math.min(1, Math.max(0, (s - 0.35) / 0.35));
@@ -327,8 +333,8 @@ async function activeStory(c) {
   const pts = `${formatNumber(c.count)} ${pluralUk(c.count, ["точка", "точки", "точок"])} вогню`;
 
   return {
-    title: region.split(" · ").slice(1).join(" · ") || region,
-    sub: `${region.includes(" · ") ? `${escapeHtml(region.split(" · ")[0])} · ` : ""}${pts} · востаннє ${timeAgo(last)}`,
+    title: region.split(", ").slice(1).join(", ") || region,
+    sub: `${region.includes(", ") ? `${escapeHtml(region.split(", ")[0])} · ` : ""}${pts} · востаннє ${timeAgo(last)}`,
     stepData: [
       "",
       w ? `Біля цієї пожежі зараз: повітря ${fmt(w.temperature, "°", 0)}, вологість ${fmt(w.humidity, " %")}, вітер ${fmt(w.wind_speed, " км/год")}.` : "",
@@ -365,7 +371,7 @@ async function activeStory(c) {
       {
         title: "Що це означає",
         html: `<p>Якщо поруч є села, люди мають знати напрямок вітру і два шляхи виїзду. Пожежна служба — <b>101</b>, єдиний номер екстрених служб — <b>112</b>.</p>
-          <div class="row-btns"><a class="btn-main" href="#kraj/${c.lat.toFixed(4)},${c.lon.toFixed(4)},${encodeURIComponent(region.split(" · ")[1] || "Місце пожежі")}">Ризик на тиждень тут</a><a class="btn-ghost" href="#fires">Інші пожежі</a></div>`,
+          <div class="row-btns"><a class="btn-main" href="#kraj/${c.lat.toFixed(4)},${c.lon.toFixed(4)},${encodeURIComponent(region.split(", ")[1] || "Місце пожежі")}">Ризик на тиждень тут</a><a class="btn-ghost" href="#fires">Інші пожежі</a></div>`,
         map(m, layer) {
           const renderer = L.canvas({ padding: 0.3 });
           fires.forEach((f) => firePointMarker(f, renderer).addTo(layer));

@@ -100,5 +100,23 @@ function regionFromTimezone(tz) {
   if (!tz) return "";
   const parts = tz.split("/");
   const CONT = { Africa: "Африка", America: "Америка", Asia: "Азія", Europe: "Європа", Australia: "Австралія", Pacific: "Океанія", Atlantic: "Атлантика", Indian: "Індійський океан" };
-  return `${CONT[parts[0]] || parts[0]} · ${parts.slice(1).join(" ").replace(/_/g, " ")}`;
+  const city = parts.slice(1).join(" ").replace(/_/g, " ");
+  // Часовий пояс названо за містом-«столицею» пояса; українською — для поясів, де найчастіше горить.
+  const UK = {
+    Kyiv: "Київ", Kiev: "Київ", Simferopol: "Сімферополь", Warsaw: "Варшава", Bucharest: "Бухарест", Athens: "Афіни", Istanbul: "Стамбул",
+    Madrid: "Мадрид", Lisbon: "Лісабон", Rome: "Рим", Paris: "Париж", Moscow: "Москва",
+    Lubumbashi: "Лубумбаші", Kinshasa: "Кіншаса", Luanda: "Луанда", Lusaka: "Лусака", Harare: "Хараре", Maputo: "Мапуту",
+    Johannesburg: "Йоганнесбург", Windhoek: "Віндгук", Gaborone: "Габороне", Lagos: "Лагос", Douala: "Дуала", Bangui: "Бангі",
+    Ndjamena: "Нджамена", Khartoum: "Хартум", Juba: "Джуба", "Addis Ababa": "Аддис-Абеба", Nairobi: "Найробі", "Dar es Salaam": "Дар-ес-Салам",
+    Bamako: "Бамако", Abidjan: "Абіджан", Accra: "Аккра", Conakry: "Конакрі", Dakar: "Дакар", Ouagadougou: "Уагадугу", Niamey: "Ніамей",
+    Brazzaville: "Браззавіль", Libreville: "Лібревіль", Blantyre: "Блантайр", Kampala: "Кампала", Kigali: "Кігалі", Antananarivo: "Антананаріву",
+    Perth: "Перт", Brisbane: "Брисбен", Sydney: "Сідней", Darwin: "Дарвін", Adelaide: "Аделаїда", Melbourne: "Мельбурн",
+    "Los Angeles": "Лос-Анджелес", Denver: "Денвер", Chicago: "Чикаго", "New York": "Нью-Йорк", Vancouver: "Ванкувер", Edmonton: "Едмонтон",
+    "Mexico City": "Мехіко", "Sao Paulo": "Сан-Паулу", Manaus: "Манаус", Cuiaba: "Куяба", "Porto Velho": "Порту-Велью", Belem: "Белен",
+    "La Paz": "Ла-Пас", Asuncion: "Асунсьйон", Bogota: "Богота", Caracas: "Каракас", Lima: "Ліма", "Argentina Buenos Aires": "Буенос-Айрес",
+    Bangkok: "Бангкок", "Ho Chi Minh": "Хошимін", Yangon: "Янгон", Kolkata: "Калькутта", Jakarta: "Джакарта", Makassar: "Макассар",
+    Shanghai: "Шанхай", Irkutsk: "Іркутськ", Yakutsk: "Якутськ", Chita: "Чита", Krasnoyarsk: "Красноярськ", Novosibirsk: "Новосибірськ",
+    Vientiane: "В'єнтьян", "Phnom Penh": "Пномпень", Manila: "Маніла", Dhaka: "Дакка", Karachi: "Карачі", Kabul: "Кабул",
+  };
+  return `${CONT[parts[0]] || parts[0]}, ${UK[city] || city}`;
 }

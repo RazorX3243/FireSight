@@ -12,7 +12,7 @@
 }
 .story-pin {
   --st-sky: var(--story-alive-sky);
-  --st-text: var(--text); --st-muted: var(--muted);
+  --st-text: var(--text); --st-muted: var(--muted-deep);
   position: sticky; top: 0; height: var(--pin-h); overflow: hidden;
   background: var(--st-sky); color: var(--st-text);
 }

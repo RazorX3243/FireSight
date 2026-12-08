@@ -141,7 +141,11 @@ html.intro-on, html.intro-on body { overflow: hidden; }
 
 /* ---------- телефон: глобус угорі, текст унизу ---------- */
 @media (max-width: 799px) {
-  .intro-copy { max-width: none; right: var(--gutter); bottom: calc(var(--s-6) + 56px); }
+  /* На вузькому екрані глобус під час спуску накриває текст: кладемо його на матову табличку фону. */
+  .intro-copy {
+    max-width: none; right: var(--gutter); bottom: calc(var(--s-6) + 56px);
+    padding: var(--s-4) var(--s-5); background: var(--bg); border-radius: var(--r-md);
+  }
   .intro-num { font-size: clamp(2.75rem, 14vw, 4.5rem); }
   .intro-caption { font-size: var(--fs-body); line-height: var(--lh-body); }
   .intro-skip { left: var(--gutter); right: var(--gutter); justify-content: center; bottom: var(--s-4); }
