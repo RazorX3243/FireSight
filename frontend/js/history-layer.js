@@ -1,7 +1,7 @@
 // Шар «Історія» на карті: відомі великі пожежі минулого — маркер у центрі, контур (або коло тієї ж площі) згарища,
 // картка з подробицями по кліку і легенда з фільтром за роками. Дані — з history-data.js (бекенд або демо-список).
 
-const HISTORY_COLOR = "#b98cff"; // фіолетовий — щоб не плутати з активними пожежами (червоні) і ризиком
+const HISTORY_COLOR = FS.color("scar"); // колір згарища (DESIGN.md §2): темний, тож не плутається зі світлими точками вогню
 const KYIV_AREA_KM2 = 839;       // для порівняння «скільки це Києвів»
 
 const HISTORY_PERIODS = [
@@ -161,7 +161,7 @@ const HistoryLayer = L.LayerGroup.extend({
 
     const marker = L.circleMarker([fire.lat, fire.lon], {
       radius: historyMarkerRadius(fire.area_ha),
-      color: "#fff",
+      color: FS.color("on-ink"),
       weight: 1.5,
       fillColor: HISTORY_COLOR,
       fillOpacity: 0.9,

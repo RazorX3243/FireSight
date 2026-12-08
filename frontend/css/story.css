@@ -1,13 +1,166 @@
 /* «Історія» і «Пожежа зсередини»: оповідь скролом, 3D. Власник — гілка D (yehor/design-story).
-   Шрами історії — колір згарища (--scar), не вогню. Палітра етапів — --story-* у base.css. */
+   Шрами історії — колір згарища (--scar), не вогню. Палітра етапів — --story-* у base.css.
+   Нових кольорів тут немає: лише змінні з base.css і їхні суміші з прозорістю. */
 
-/* ---------- Історія: список ---------- */
-.card.hist { grid-template-columns: 64px minmax(220px, 1.4fr) minmax(0, 1fr); align-items: center; }
-.hist-svg { width: 64px; height: 64px; }
-.hist-area { fill: var(--scar); fill-opacity: 0.85; }
-.hist-kyiv { fill: none; stroke: var(--text); stroke-width: 1.2; stroke-dasharray: 3 3; }
-.card-year, .card-country { display: block; color: var(--muted); font-size: var(--fs-xs); }
-.card-title { display: block; margin-top: 2px; font: 600 var(--fs-lg)/1.25 var(--font-display); }
+/* =============== «Пожежа зсередини»: 3D-оповідь =============== */
+.story-title, .hist-entry.is-target .hist-name { view-transition-name: fire-title; }
+::view-transition-group(fire-title) { animation-duration: var(--d-panel); animation-timing-function: var(--ease-out); }
+
+.story-hero {
+  --pin-h: calc(100dvh - var(--topbar-h));
+  position: relative; height: calc(var(--pin-h) + 6 * 85vh);
+}
+.story-pin {
+  --st-sky: var(--story-alive-sky);
+  --st-text: var(--text); --st-muted: var(--muted);
+  position: sticky; top: 0; height: var(--pin-h); overflow: hidden;
+  background: var(--st-sky); color: var(--st-text);
+}
+.story-pin.is-dark { --st-text: var(--on-ink); --st-muted: var(--on-ink-muted); }
+.story-stage { position: absolute; inset: 0; }
+.story-stage .stage-canvas { display: block; width: 100%; height: 100%; }
+
+/* «табличка неба»: непрозора, кольору неба сцени, щоб текст читався на будь-якому кадрі */
+.story-head, .story-cap, .story-rail { background: var(--st-sky); color: var(--st-text); }
+.story-pin h1, .story-pin h2 { color: inherit; }
+
+.story-head {
+  position: absolute; left: var(--gutter); top: var(--s-7); z-index: 2;
+  width: min(680px, calc(100% - 2 * var(--gutter))); padding: var(--s-6) var(--s-7) var(--s-6);
+  border-radius: var(--r-md); will-change: opacity, transform;
+}
+.story-head .back { color: var(--st-muted); margin-bottom: var(--s-4); }
+.story-head .back:hover { color: var(--st-text); }
+#pages .story-title {
+  max-width: 14ch; margin: 0 0 var(--s-3);
+  font: 600 var(--fs-display)/0.95 var(--font-display); font-variation-settings: "FLAR" 60;
+  letter-spacing: -0.03em; text-wrap: balance;
+}
+.story-sub { margin: 0 0 var(--s-4); font-size: var(--fs-lg); line-height: var(--lh-lg); font-variant-numeric: tabular-nums; }
+.story-sub .loading-line { display: block; width: 220px; }
+.story-note { max-width: 52ch; margin: 0; color: var(--st-muted); font-size: var(--fs-sm); line-height: var(--lh-sm); }
+.story-cue { display: flex; align-items: center; gap: var(--s-3); margin: var(--s-5) 0 0; color: var(--st-muted); font-size: var(--fs-sm); }
+.story-cue i { position: relative; display: block; width: 1px; height: 28px; overflow: hidden; background: color-mix(in oklch, currentColor 30%, transparent); }
+.story-cue i::after { content: ""; position: absolute; inset: 0; background: currentColor; animation: story-cue 1.8s var(--ease-in-out) infinite; }
+@keyframes story-cue { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
+
+.story-caps {
+  position: absolute; left: var(--gutter); bottom: var(--s-8); z-index: 2;
+  display: grid; width: min(480px, calc(100% - 2 * var(--gutter))); margin: 0; padding: 0; list-style: none;
+}
+.story-cap {
+  grid-area: 1 / 1; align-self: end; padding: var(--s-6) var(--s-6) var(--s-5);
+  border-radius: var(--r-md); visibility: hidden; opacity: 0; will-change: opacity, clip-path;
+}
+.story-cap h2 { margin: 0 0 var(--s-3); font: 600 var(--fs-2xl)/1.05 var(--font-display); font-variation-settings: "FLAR" 60; letter-spacing: -0.02em; }
+.story-cap p { margin: 0; max-width: 46ch; }
+.story-cap-data {
+  margin-top: var(--s-4) !important; padding-top: var(--s-3);
+  border-top: 1px solid color-mix(in oklch, currentColor 28%, transparent);
+  font-weight: 500; font-variant-numeric: tabular-nums;
+}
+
+.story-rail {
+  position: absolute; right: var(--gutter); top: 50%; z-index: 2; transform: translateY(-50%);
+  display: grid; gap: 2px; padding: var(--s-3) var(--s-2) var(--s-3) var(--s-4); border-radius: var(--r-md);
+}
+.story-rail button {
+  display: flex; align-items: center; justify-content: flex-end; gap: var(--s-3); min-height: 32px; padding: 0 var(--s-2);
+  border: 0; border-radius: var(--r-sm); background: none; color: var(--st-muted); font: 500 var(--fs-sm)/1 var(--font-body); cursor: pointer;
+  transition: color var(--d-fast) ease;
+}
+.story-rail button:hover, .story-rail button.is-active { color: var(--st-text); }
+.story-rail button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.story-rail i { display: block; width: 24px; height: 2px; background: currentColor; transform-origin: right; transform: scaleX(0.5); opacity: 0.5; transition: transform var(--d-base) var(--ease-out), opacity var(--d-base) ease; }
+.story-rail .is-past i { opacity: 0.85; }
+.story-rail .is-active i { transform: scaleX(1); opacity: 1; }
+
+.story-skip.btn-ghost {
+  position: absolute; right: var(--gutter); bottom: var(--s-8); z-index: 2;
+  background: var(--st-sky); color: var(--st-text); border-color: color-mix(in oklch, currentColor 45%, transparent);
+}
+.story-skip.btn-ghost:hover { background: var(--st-sky); border-color: currentColor; }
+.skip-down { transform: rotate(90deg); }
+
+/* 2D-версія і завантаження сцени: небо видно одразу, без порожнього полотна */
+.story-stage.stage-2d { background: var(--st-sky); }
+
+/* =============== «Пожежа зсередини»: реальні розділи =============== */
+.story-data { position: relative; z-index: 1; background: var(--bg); border-top: 1px solid var(--line); }
+#pages .story-data-title { margin: 0 0 var(--s-6); font: 600 var(--fs-2xl)/1.08 var(--font-display); font-variation-settings: "FLAR" 60; letter-spacing: -0.02em; }
+
+.chapter {
+  min-height: 46vh; margin: var(--s-5) 0; padding: var(--s-6) 0 var(--s-6) var(--s-5);
+  border-left: 1px solid var(--line); opacity: 0.45;
+  transition: opacity var(--d-panel) ease, border-color var(--d-panel) ease;
+}
+.chapter.is-active { opacity: 1; border-left-color: var(--text); }
+.chapter h3 { margin: 0 0 var(--s-3); font: 600 var(--fs-xl)/1.2 var(--font-display); font-variation-settings: "FLAR" 30; }
+.chapter p { max-width: var(--measure); }
+.chapter-end { height: 40vh; }
+.facts b.facts-date { font-size: var(--fs-xl); line-height: 1.2; white-space: normal; }
+.story-risk { display: flex; align-items: center; gap: var(--s-3); }
+.story-risk b { font-variant-numeric: tabular-nums; }
+
+.sim-mini { display: flex; align-items: center; gap: var(--s-3); margin: var(--s-3) 0; }
+.sim-mini input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.sim-mini-play {
+  display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none;
+  border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); cursor: pointer;
+  transition: transform var(--d-press) var(--ease-out), background-color var(--d-fast) ease;
+}
+.sim-mini-play:hover { background: var(--accent-hover); }
+.sim-mini-play:active { transform: scale(0.97); }
+.sim-mini-play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sim-mini b { min-width: 56px; text-align: right; font: 600 var(--fs-lg)/1 var(--font-display); font-variant-numeric: tabular-nums; }
+
+.wind-big { position: relative; }
+.wind-big span {
+  position: absolute; left: -28px; top: -28px; width: 56px; height: 56px; display: grid; place-items: center;
+  color: var(--on-ink); transform-origin: 50% 50%;
+  filter: drop-shadow(0 2px 6px color-mix(in oklch, var(--fire-halo) 80%, transparent));
+}
+.wind-big .icon { width: 48px; height: 48px; stroke-width: 2; }
+
+/* =============== «Історія»: мірило шрамів =============== */
+.hist-page { width: min(100%, var(--page-max)); margin: 0 auto; padding: var(--s-8) var(--gutter) 0; }
+.hist-intro { max-width: 760px; padding-bottom: var(--s-7); }
+#pages .hist-intro h1 { max-width: 12ch; font: 600 var(--fs-display)/0.95 var(--font-display); font-variation-settings: "FLAR" 60; letter-spacing: -0.03em; text-wrap: balance; }
+.hist-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 46%); gap: var(--s-8); align-items: start; }
+.hist-list { margin: 0; padding: 0 0 40vh; list-style: none; }
+.hist-entry {
+  min-height: 62vh; padding: var(--s-7) 0 var(--s-7) var(--s-5); border-left: 1px solid var(--line);
+  opacity: 0.45; transition: opacity var(--d-panel) ease, border-color var(--d-panel) ease;
+}
+.hist-entry.is-active { opacity: 1; border-left-color: var(--scar); }
+.hist-entry.is-pre { clip-path: inset(0 0 100% 0); }
+#pages .hist-name { margin: 0 0 var(--s-1); font: 600 var(--fs-2xl)/1.05 var(--font-display); font-variation-settings: "FLAR" 60; letter-spacing: -0.02em; }
+.hist-meta { margin: 0 0 var(--s-2); color: var(--muted); font-size: var(--fs-sm); }
+.hist-summary { max-width: var(--measure); }
+.hist-cause { font-size: var(--fs-sm); }
+.hist-link {
+  display: inline-flex; align-items: center; gap: var(--s-2); min-height: 44px; margin-top: var(--s-2);
+  color: var(--accent); font-weight: 600; text-decoration: none;
+}
+.hist-link .icon { transition: transform var(--d-fast) var(--ease-out); }
+.hist-link:hover .icon { transform: translateX(3px); }
+.hist-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+
+.hist-left { min-width: 0; }
+.hist-gauge {
+  position: sticky; top: var(--s-7); align-self: start; margin: var(--s-8) 0 0; display: grid; gap: var(--s-4); justify-items: center;
+}
+.hist-svg-big { width: min(100%, 56vh); aspect-ratio: 1; overflow: visible; }
+.hist-disk { fill: var(--scar); }
+.hist-ring { fill: none; stroke: var(--bg); stroke-opacity: 0.4; stroke-width: 0.6; }
+.hist-kyiv-big { fill: none; stroke: var(--text); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.hist-kyiv-label { fill: var(--text); font: 500 7px var(--font-body); transition: opacity var(--d-fast) ease; }
+.hist-readout { display: grid; justify-items: center; text-align: center; }
+.hist-ratio {
+  font: 300 clamp(2.5rem, 1.5rem + 3vw, 4.5rem)/1 var(--font-display); font-variation-settings: "FLAR" 100, "VOLM" 40;
+  letter-spacing: -0.03em; font-variant-numeric: tabular-nums;
+}
+.hist-readout-name { color: var(--muted); font-size: var(--fs-sm); }
 
 /* ---------- Історія на карті: легенда і вікно ---------- */
 .history-legend {
@@ -46,35 +199,43 @@
 .history-zoom-btn:hover { background: var(--accent-hover); }
 .history-popup-stub { color: var(--muted); font-size: 10px; line-height: 1.2; }
 
-/* ---------- Пожежа зсередини: розділи ---------- */
-.chapter {
-  min-height: 46vh; margin: var(--s-5) 0; padding: var(--s-6) 0 var(--s-6) var(--s-5);
-  border-left: 1px solid var(--line); opacity: 0.45;
-  transition: opacity var(--d-panel) ease, border-color var(--d-panel) ease;
-}
-.chapter.is-active { opacity: 1; border-left-color: var(--text); }
-.chapter h2 { margin: 0 0 var(--s-3); }
-.chapter p { max-width: var(--measure); }
-.chapter-num { margin-bottom: var(--s-2); color: var(--muted); font: 300 var(--fs-xl)/1 var(--font-display); font-variant-numeric: tabular-nums; }
-.chapter-end { height: 40vh; }
 
-.sim-mini { display: flex; align-items: center; gap: var(--s-3); margin: var(--s-3) 0; }
-.sim-mini input { flex: 1; accent-color: var(--accent); }
-.sim-mini-play {
-  display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none;
-  border: 0; border-radius: 50%; background: var(--accent); color: var(--on-accent); cursor: pointer;
-}
-.sim-mini b { min-width: 56px; text-align: right; font: 600 var(--fs-lg)/1 var(--font-display); font-variant-numeric: tabular-nums; }
-
-.wind-big { position: relative; }
-.wind-big span {
-  position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; display: grid; place-items: center;
-  font-size: 44px; color: var(--on-ink); text-shadow: 0 2px 8px oklch(22% 0.04 30 / 0.8); transform-origin: 50% 50%;
-}
-
+/* =============== Телефон =============== */
 @media (max-width: 800px) {
-  .card.hist { grid-template-columns: 56px minmax(0, 1fr); }
-  .card.hist .hist-svg { grid-row: span 2; }
-  .card.hist .card-row { grid-column: 2; }
+  .story-pin { top: var(--topbar-h); }
+  .story-head { top: var(--s-4); padding: var(--s-5); }
+  .story-cue { display: none; }
+  .story-caps { left: var(--s-3); right: var(--s-3); bottom: calc(var(--s-3) + 52px); width: auto; }
+  .story-cap { padding: var(--s-5) var(--s-5) var(--s-4); }
+  .story-cap p { font-size: var(--fs-ui); line-height: var(--lh-ui); }
+  .story-rail {
+    top: auto; bottom: var(--s-3); left: var(--s-3); right: auto; transform: none;
+    display: flex; gap: 0; padding: 0 var(--s-1); border-radius: var(--r-pill);
+  }
+  .story-rail button { min-height: 44px; min-width: 32px; padding: 0 var(--s-1); justify-content: center; }
+  .story-rail span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .story-rail i { width: 18px; transform-origin: center; }
+  .story-skip.btn-ghost { right: var(--s-3); bottom: var(--s-3); min-height: 44px; }
   .chapter { min-height: 30vh; }
+
+  .hist-body { display: flex; flex-direction: column; gap: 0; }
+  .hist-left { display: contents; }
+  .hist-intro { order: 0; } .hist-gauge { order: 1; margin-top: 0; } .hist-list { order: 2; }
+  .hist-gauge {
+    top: var(--topbar-h); z-index: 2; width: calc(100% + 2 * var(--s-4)); margin: 0 calc(-1 * var(--s-4));
+    grid-template-columns: 38vw 1fr; align-items: center; justify-items: start; gap: var(--s-4);
+    padding: var(--s-3) var(--s-4); background: var(--bg); border-bottom: 1px solid var(--line);
+  }
+  .hist-svg-big { width: 38vw; }
+  .hist-readout { justify-items: start; text-align: left; }
+  .hist-ratio { font-size: 2.5rem; }
+  .hist-entry { min-height: 56vh; }
+  .hist-page { padding: var(--s-6) var(--s-4) 0; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .story-cue i::after { animation: none; }
+  .story-head, .story-cap { will-change: auto; }
+}
+.hist-intro .note-demo { white-space: normal; }
+@media (max-width: 800px) { .hist-kyiv-label { display: none; } }
