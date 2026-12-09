@@ -5,6 +5,9 @@ place search (OpenStreetMap Nominatim), NASA FIRMS key status.
 Day 2: active fires worldwide from NASA FIRMS (/api/fires), cached.
 Days 5-7: fire risk (Canadian FWI System, see risk.py) for a point (/api/risk)
 and for the visible map area (/api/risk/grid), with a 7-day forecast.
+Days 9-10: land cover (NASA MODIS, see landcover.py) scales the risk by what can
+burn there, and drives the fire-spread simulation (/api/simulate, see simulate.py).
+Isolated single fire detections are dropped from /api/fires.
 The frontend is served from the same server, so one command runs everything.
 """
 
@@ -25,8 +28,11 @@ from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
+import landcover
 import risk
+import simulate
 
 BASE_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = BASE_DIR.parent / "frontend"
@@ -59,6 +65,11 @@ FIRMS_MAX_DAYS = FIRMS_API_MAX_DATES - 1
 FIRE_FIELDS = ["lat", "lon", "frp", "confidence", "time", "day"]
 CONFIDENCE_LEVELS = {"l": 0, "n": 1, "h": 2}  # 0 = low, 1 = nominal, 2 = high
 
+# A detection with no other detection within this distance during the whole window is a
+# "single micro-fire": usually a short-lived burn (a field, rubbish, a flare) or noise.
+# VIIRS pixels are 375 m, so a real spreading fire lights up neighbouring pixels.
+SINGLE_FIRE_RADIUS_KM = 1.5
+
 # Fire risk (FWI). The moisture codes need a history to "warm up", so we take
 # 30 past days plus the 7-day forecast in one Open-Meteo request.
 RISK_PAST_DAYS = 30
@@ -82,7 +93,7 @@ app = FastAPI(title="FireSight API", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 # Fire data is a few MB of JSON; gzip makes it several times smaller.
@@ -290,11 +301,55 @@ async def get_firms_rows(source: str, dates: int) -> tuple[list[tuple], float, b
         return rows, fetched_at, False
 
 
+def drop_single_fires(rows: list[tuple]) -> list[tuple]:
+    """Keeps only detections that have at least one other detection within SINGLE_FIRE_RADIUS_KM.
+
+    Spatial hash with cells of the radius size: each point checks only the 3 × 3 cells around it.
+    """
+    cell_deg = SINGLE_FIRE_RADIUS_KM / 111.32
+    buckets: dict[tuple[int, int], list[int]] = defaultdict(list)
+    for i, row in enumerate(rows):
+        buckets[(int(math.floor(row[0] / cell_deg)), int(math.floor(row[1] / cell_deg)))].append(i)
+
+    r2 = SINGLE_FIRE_RADIUS_KM ** 2
+    kept = []
+    for i, row in enumerate(rows):
+        lat, lon = row[0], row[1]
+        km_lon = 111.32 * math.cos(math.radians(lat))
+        # Longitude cells shrink towards the poles: widen the search in columns.
+        span = min(int(1.0 / max(math.cos(math.radians(lat)), 0.05)) + 1, 40)
+        by, bx = int(math.floor(lat / cell_deg)), int(math.floor(lon / cell_deg))
+        found = False
+        for dy in (-1, 0, 1):
+            for dx in range(-span, span + 1):
+                for j in buckets.get((by + dy, bx + dx), ()):
+                    if j == i:
+                        continue
+                    other = rows[j]
+                    d_lat = (other[0] - lat) * 111.32
+                    d_lon = (other[1] - lon) * km_lon
+                    if d_lat * d_lat + d_lon * d_lon <= r2:
+                        found = True
+                        break
+                if found:
+                    break
+            if found:
+                break
+        if found:
+            kept.append(row)
+    return kept
+
+
+# (source, dates, days, include_low, fetched_at) -> rows without single fires
+_no_single_cache: dict[tuple, list[tuple]] = {}
+
+
 @app.get("/api/fires")
 async def fires(
     days: int = Query(1, ge=1, le=FIRMS_MAX_DAYS, description="Rolling window: last N x 24 hours"),
     source: str = Query(FIRMS_DEFAULT_SOURCE),
     include_low: bool = Query(False, description="Include low-confidence detections (often false alarms)"),
+    include_single: bool = Query(False, description="Include isolated single detections (micro-fires)"),
 ):
     """Active fires worldwide for the last `days` x 24 hours, as compact arrays."""
     if source not in FIRMS_SOURCES:
@@ -305,6 +360,18 @@ async def fires(
     rows, fetched_at, stale = await get_firms_rows(source, days + 1)
     since = int(time.time()) - days * 24 * 3600
     selected = [r for r in rows if r[4] >= since and (include_low or r[3] > 0)]
+    total = len(selected)
+
+    if not include_single:
+        # The window moves with the clock, so the key includes a 10-minute bucket too.
+        key = (source, days, include_low, fetched_at, since // 600)
+        cached = _no_single_cache.get(key)
+        if cached is None:
+            cached = await asyncio.to_thread(drop_single_fires, selected)
+            if len(_no_single_cache) > 16:
+                _no_single_cache.clear()
+            _no_single_cache[key] = cached
+        selected = cached
 
     payload = {
         "source": source,
@@ -312,6 +379,7 @@ async def fires(
         "days": days,
         "fetched_at": int(fetched_at),
         "stale": stale,
+        "single_removed": total - len(selected),
         "count": len(selected),
         "fields": FIRE_FIELDS,
         "fires": selected,
@@ -377,10 +445,20 @@ async def risk_point(
 ):
     """Fire risk at a point today and for the next 6 days, with the weather factors."""
     point = (round(lat, 2), round(lon, 2))
+    cover = landcover.point_landcover(lat, lon)
     [result] = await fetch_risk_points([point])
-    if result["sea"]:
-        return {"lat": lat, "lon": lon, "sea": True, "now": None, "factors": None, "forecast": []}
-    return {"lat": lat, "lon": lon, **result}
+    if result["sea"] or cover["water"]:
+        return {"lat": lat, "lon": lon, "sea": True, "now": None, "factors": None, "forecast": [],
+                "landcover": cover}
+
+    # The weather says how dry it is; the land cover says how much there is to burn.
+    forecast = []
+    for day in result["forecast"]:
+        index = landcover.adjust_index(day["index"], cover["factor"])
+        level, label = risk.index_level(index)
+        forecast.append({**day, "index": index, "level": level, "label": label, "weather_index": day["index"]})
+    return {"lat": lat, "lon": lon, "sea": False, "now": forecast[0] if forecast else None,
+            "factors": result["factors"], "forecast": forecast, "landcover": cover}
 
 
 def _grid_step(south: float, west: float, north: float, east: float) -> float:
@@ -421,15 +499,25 @@ async def risk_grid(
         for r in range(rows)
         for c in range(cols)
     ]
-    results = await fetch_risk_points(points)
+    # Land cover of every cell: mean danger factor of its land, None if it is all water.
+    samples = max(2, min(12, round(step / 0.1) + 1))
+    factors = [
+        landcover.area_factor(n - (r + 1) * step, w + c * step, n - r * step, w + (c + 1) * step, samples)[0]
+        for r in range(rows)
+        for c in range(cols)
+    ]
+    # Cells that are all water need no weather at all.
+    land_points = [p for p, f in zip(points, factors) if f is not None]
+    land_results = dict(zip(land_points, await fetch_risk_points(land_points))) if land_points else {}
 
     values = []
     for r in range(rows):
         row = []
         for c in range(cols):
-            result = results[r * cols + c]
-            forecast = [] if result["sea"] else result["forecast"]
-            row.append(forecast[day]["index"] if day < len(forecast) else None)
+            factor = factors[r * cols + c]
+            result = land_results.get(points[r * cols + c]) if factor is not None else None
+            forecast = result["forecast"] if result and not result["sea"] else []
+            row.append(landcover.adjust_index(forecast[day]["index"], factor) if day < len(forecast) else None)
         values.append(row)
 
     return {
@@ -444,6 +532,120 @@ async def risk_grid(
         "east": e,
         "values": values,
     }
+
+
+# ---------------------------------------------------------------------------
+# Fire-spread simulation on real land cover
+# ---------------------------------------------------------------------------
+
+ORNL_URL = "https://modis.ornl.gov/rst/api/v1/MCD12Q1"
+ORNL_CACHE_SECONDS = 7 * 24 * 3600   # land cover is yearly, it does not change
+SIM_MAX_HOURS = 72
+SIM_CACHE_SECONDS = 30 * 60
+
+
+class SimulateRequest(BaseModel):
+    lat: float = Field(..., ge=-85, le=85)
+    lon: float = Field(..., ge=-180, le=180)
+    hours: int = Field(24, ge=1, le=SIM_MAX_HOURS)
+
+
+async def modis_latest_date(lat: float, lon: float) -> str:
+    cached = cache.get("ornl:date")
+    if cached:
+        return cached
+    data = await fetch_json(f"{ORNL_URL}/dates", {"latitude": lat, "longitude": lon})
+    latest = data["dates"][-1]["modis_date"]  # e.g. "A2025001"
+    cache.set("ornl:date", latest, ORNL_CACHE_SECONDS)
+    return latest
+
+
+async def modis_patch(lat: float, lon: float, km: int) -> landcover.ModisPatch | None:
+    """463 m MODIS land cover around a point, or None if ORNL is unavailable."""
+    key = f"ornl:{lat:.3f}:{lon:.3f}:{km}"
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    try:
+        modis_date = await modis_latest_date(lat, lon)
+        async with httpx.AsyncClient(timeout=httpx.Timeout(40.0), headers={"User-Agent": USER_AGENT,
+                                                                            "Accept": "application/json"}) as client:
+            response = await client.get(f"{ORNL_URL}/subset", params={
+                "latitude": lat, "longitude": lon, "band": "LC_Type1",
+                "startDate": modis_date, "endDate": modis_date,
+                "kmAboveBelow": km, "kmLeftRight": km,
+            })
+            response.raise_for_status()
+            patch = landcover.ModisPatch(response.json())
+    except (httpx.HTTPError, HTTPException, KeyError, IndexError, ValueError):
+        return None  # fall back to the global 0.1° map
+    cache.set(key, patch, ORNL_CACHE_SECONDS)
+    return patch
+
+
+async def hourly_forecast(lat: float, lon: float, hours: int) -> list[dict]:
+    data = await fetch_json(
+        "https://api.open-meteo.com/v1/forecast",
+        {
+            "latitude": lat,
+            "longitude": lon,
+            "hourly": "temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,precipitation,snow_depth",
+            "forecast_hours": hours,   # starts at the current hour
+            "wind_speed_unit": "kmh",
+            "timezone": "auto",
+        },
+    )
+    h = data["hourly"]
+    out = []
+    for i, t in enumerate(h["time"]):
+        values = [h["temperature_2m"][i], h["relative_humidity_2m"][i], h["wind_speed_10m"][i],
+                  h["wind_direction_10m"][i]]
+        if any(v is None for v in values):
+            if out:  # a gap in the forecast: repeat the previous hour
+                out.append({**out[-1], "time": t})
+            continue
+        out.append({"time": t, "temperature": values[0], "humidity": values[1], "wind_speed": values[2],
+                    "wind_direction": values[3], "precipitation": h["precipitation"][i] or 0.0,
+                    "snow_depth": (h.get("snow_depth") or [None] * len(h["time"]))[i] or 0.0})
+    if not out:
+        raise HTTPException(status_code=502, detail="Open-Meteo не дав прогнозу погоди для симуляції")
+    return out
+
+
+@app.post("/api/simulate")
+async def simulate_fire(body: SimulateRequest):
+    """Fire spread from a point for the next `hours` hours on real vegetation and forecast weather."""
+    lat, lon, hours = round(body.lat, 4), round(body.lon, 4), body.hours
+    key = f"sim:{lat}:{lon}:{hours}"
+    cached = cache.get(key)
+    if cached is not None:
+        return Response(content=cached, media_type="application/json")
+
+    [state] = await fetch_risk_points([(round(lat, 2), round(lon, 2))])
+    if state["sea"] or not state["now"]:
+        raise HTTPException(status_code=400, detail="Тут вода. Оберіть точку на суходолі.")
+    fwi_today = state["now"]["fwi"]
+
+    weather, patch = await asyncio.gather(
+        hourly_forecast(lat, lon, hours),
+        modis_patch(lat, lon, int(simulate.MAX_HALF_M / 1000) + 1),
+    )
+
+    def fuel_at(cell_lat: float, cell_lon: float) -> int:
+        code = patch.class_at(cell_lat, cell_lon) if patch else None
+        return code if code is not None else landcover.class_at(cell_lat, cell_lon)
+
+    try:
+        result = await asyncio.to_thread(
+            simulate.run, lat, lon, min(hours, len(weather)), weather, fwi_today["ffmc"], fwi_today["bui"], fuel_at,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    result["landcover_source"] = (f"NASA MODIS MCD12Q1 {patch.date[:4]}, 463 м (ORNL)" if patch
+                                  else "NASA MODIS MCD12Q1, карта 0,1°")
+    content = json.dumps(result, separators=(",", ":"))
+    cache.set(key, content, SIM_CACHE_SECONDS)
+    return Response(content=content, media_type="application/json")
 
 
 # Frontend (must be mounted last so /api/* routes win).

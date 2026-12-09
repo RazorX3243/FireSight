@@ -204,7 +204,7 @@ async function runSimulation(lat, lon, hours = simHours) {
   renderSimLoading(hours);
   scrollSidebarToSimPanel();
   try {
-    const result = await fetchSimulation(lat, lon, hours);
+    const result = await fetchSimulation(lat, lon, hours, { strict: true });
     if (requestId !== simRequestId) return;
     sim = prepareSimulation(result);
     drawSimulation();
