@@ -43,20 +43,28 @@ function simCellColor(age, c) {
 
 // ---------- шар на карті: одне полотно, клітинки за поточним часом ----------
 
+// Зум: полотно масштабується разом з картою (CSS-трансформ) на кожному кадрі — і для звичайної
+// анімації (кнопки, flyTo: zoomanim), і для плавного зуму коліщатком/щипком (подія zoom).
+// Запас SIM_PAD навколо екрана, щоб при віддаленні краї згарища не обрізались, а перемальовуємо,
+// коли картинка вже надто розтягнута чи стиснута, і остаточно — на moveend.
+const SIM_PAD = 0.3;
+
 const SimCanvasLayer = L.Layer.extend({
   initialize(simData) { this.sim = simData; this.hour = 0; },
 
   onAdd(map) {
     this._canvas = L.DomUtil.create("canvas", "sim-canvas leaflet-zoom-animated");
     map.getPane("simPane").appendChild(this._canvas);
-    map.on("moveend zoomend resize viewreset", this._reset, this);
+    map.on("moveend resize viewreset", this._reset, this);
     map.on("zoomanim", this._animateZoom, this);
+    map.on("zoom", this._onZoomFrame, this);
     this._reset();
   },
 
   onRemove(map) {
-    map.off("moveend zoomend resize viewreset", this._reset, this);
+    map.off("moveend resize viewreset", this._reset, this);
     map.off("zoomanim", this._animateZoom, this);
+    map.off("zoom", this._onZoomFrame, this);
     this._canvas.remove();
   },
 
@@ -64,14 +72,18 @@ const SimCanvasLayer = L.Layer.extend({
 
   _reset() {
     const map = this._map;
+    if (!map) return;
     const size = map.getSize();
+    if (!size.x || !size.y) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this._topLeft = map.containerPointToLatLng([0, 0]);
-    L.DomUtil.setPosition(this._canvas, map.containerPointToLayerPoint([0, 0]));
-    this._canvas.width = Math.round(size.x * dpr);
-    this._canvas.height = Math.round(size.y * dpr);
-    this._canvas.style.width = `${size.x}px`;
-    this._canvas.style.height = `${size.y}px`;
+    const padX = Math.round(size.x * SIM_PAD), padY = Math.round(size.y * SIM_PAD);
+    const w = size.x + padX * 2, h = size.y + padY * 2;
+    this._topLeft = map.containerPointToLatLng([-padX, -padY]);
+    L.DomUtil.setPosition(this._canvas, map.containerPointToLayerPoint([-padX, -padY])); // скидає і масштаб
+    this._canvas.width = Math.round(w * dpr);
+    this._canvas.height = Math.round(h * dpr);
+    this._canvas.style.width = `${w}px`;
+    this._canvas.style.height = `${h}px`;
     this._dpr = dpr;
     // Проєкція клітинок для поточного зуму: [x, y] у пікселях світу.
     const zoom = map.getZoom();
@@ -83,14 +95,29 @@ const SimCanvasLayer = L.Layer.extend({
       const a = map.project([s.lat + s.halfLat, s.lon - s.halfLon], zoom), b = map.project([s.lat - s.halfLat, s.lon + s.halfLon], zoom);
       this._cw = Math.max(1.5, b.x - a.x); this._ch = Math.max(1.5, b.y - a.y);
     }
+    this._origin = map.project(this._topLeft, zoom); // світові пікселі лівого верхнього кута полотна
+    this._resetTime = performance.now();
     this._draw();
   },
 
-  _animateZoom(e) {
+  // Ставимо вже намальоване полотно туди, де воно має бути при зумі `zoom` і центрі `center`.
+  _place(zoom, center) {
+    if (!this._topLeft) return;
     const map = this._map;
-    const scale = map.getZoomScale(e.zoom);
-    const offset = map._latLngToNewLayerPoint(this._topLeft, e.zoom, e.center);
+    const scale = map.getZoomScale(zoom, this._zoom);
+    const offset = map._latLngToNewLayerPoint(this._topLeft, zoom, center);
     L.DomUtil.setTransform(this._canvas, offset, scale);
+  },
+
+  _animateZoom(e) { this._place(e.zoom, e.center); },
+
+  _onZoomFrame(e) {
+    if (!e || !(e.flyTo || e.pinch)) return; // кінець звичайного зуму: далі буде moveend
+    const map = this._map;
+    const dz = map.getZoom() - this._zoom;
+    // Віддалення швидко відкриває порожні краї, тож тоді перемальовуємо частіше.
+    if (Math.abs(dz) > (dz < 0 ? 0.35 : 0.8) && performance.now() - this._resetTime > 90) this._reset();
+    else this._place(map.getZoom(), map.getCenter());
   },
 
   _draw() {
@@ -100,7 +127,7 @@ const SimCanvasLayer = L.Layer.extend({
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this._canvas.width, this._canvas.height);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const origin = this._map.getPixelBounds().min;
+    const origin = this._origin;
     const cells = this.sim.cells, xy = this._xy, hour = this.hour, w = this._cw, h = this._ch;
     const colors = simColors();
     const front = [];

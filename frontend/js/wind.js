@@ -53,7 +53,7 @@
     onAdd(m) {
       this._map = m;
       if (!m.getPane("wind")) m.createPane("wind").style.zIndex = 430; // над ризиком, під пожежами
-      this._canvas = L.DomUtil.create("canvas", "wind-canvas", m.getPane("wind"));
+      this._canvas = L.DomUtil.create("canvas", "wind-canvas leaflet-zoom-animated", m.getPane("wind"));
       this._canvas.style.pointerEvents = "none";
       this._nodes = [];
       this._kick = () => this._run();
@@ -72,9 +72,21 @@
     },
     getEvents() {
       return {
-        movestart: this._hide, zoomstart: this._hide,
+        // Під час зуму частинки завмирають, а полотно масштабується разом з картою (а не зникає);
+        // при перетягуванні полотно їде з картою і частинки летять далі. Нове поле — після руху.
+        zoomstart: this._stop, zoomanim: this._animateZoom, zoom: this._onZoomFrame,
         moveend: this._refreshSoon, resize: this._refreshSoon, basechange: this._run,
       };
+    },
+
+    _place(zoom, center) {
+      if (!this._canvas || !this._topLeft) return;
+      const m = this._map;
+      L.DomUtil.setTransform(this._canvas, m._latLngToNewLayerPoint(this._topLeft, zoom, center), m.getZoomScale(zoom, this._zoom));
+    },
+    _animateZoom(e) { this._place(e.zoom, e.center); },
+    _onZoomFrame(e) {
+      if (e && (e.flyTo || e.pinch)) this._place(this._map.getZoom(), this._map.getCenter());
     },
 
     _hide() {
@@ -148,7 +160,9 @@
       const c = this._canvas;
       c.width = size.x * dpr; c.height = size.y * dpr;
       c.style.width = `${size.x}px`; c.style.height = `${size.y}px`;
-      L.DomUtil.setPosition(c, m.containerPointToLayerPoint([0, 0]));
+      L.DomUtil.setPosition(c, m.containerPointToLayerPoint([0, 0])); // скидає і масштаб після зуму
+      this._topLeft = m.containerPointToLatLng([0, 0]);
+      this._zoom = m.getZoom();
       c.style.visibility = "";
       this._dpr = dpr;
       this._size = size;
