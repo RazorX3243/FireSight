@@ -72,6 +72,57 @@ class SimulationTest(unittest.TestCase):
         self.assertEqual(burned_cells(result), 1)
         self.assertEqual(result["summary"]["snow_hours"], 6)
 
+    def test_10m_map_draws_water_inside_modis_grass(self):
+        # MODIS sees grass everywhere; the 10 m map shows a river 2 cells east of the ignition.
+        def fine(south, west, north, east, rows, cols):
+            return [(1, 0.0) if c in (cols // 2 + 2, cols // 2 + 3) else (11, 1.0)
+                    for r in range(rows) for c in range(cols)]
+        result = simulate.run(LAT, LON, 6, WEATHER, FFMC, BUI, lambda lat, lon: 10, fine)
+        centre = result["cols"] // 2
+        for row in result["arrival"]:
+            self.assertTrue(all(t is None for t in row[centre + 2:]), "fire crossed the river from the 10 m map")
+        self.assertTrue(result["fine_cover"])
+
+    def test_combine_fuel(self):
+        self.assertEqual(landcover.combine_fuel(1, 2, 45.0), "conifer")    # trees + MODIS conifer
+        self.assertEqual(landcover.combine_fuel(12, 2, 45.0), "mixed")     # trees MODIS did not see
+        self.assertEqual(landcover.combine_fuel(10, 1, 45.0), "water")     # river inside MODIS grass
+        self.assertEqual(landcover.combine_fuel(1, 5, 45.0), "cropland")   # field inside MODIS forest
+        self.assertEqual(landcover.combine_fuel(4, 0, 45.0), "deciduous")  # no 10 m data: MODIS
+        self.assertEqual(landcover.fuel_of_class(2, -3.0), "rainforest")   # Amazon
+        self.assertEqual(landcover.fuel_of_class(2, -33.7), "sclerophyll") # Blue Mountains eucalypts
+
+    def test_png_decoder_all_filters(self):
+        import struct
+        import zlib
+        width, rows = 5, [bytes([1, 2, 3, 4, 5]), bytes([6, 7, 8, 9, 10]), bytes([11, 12, 13, 14, 15]),
+                          bytes([16, 17, 18, 19, 20]), bytes([21, 22, 23, 24, 25])]
+
+        def paeth(a, b, c):
+            p = a + b - c
+            pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+            return a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+
+        raw, prev = b"", bytes(width)
+        for ftype, line in enumerate(rows):  # filter types 0..4, one per row
+            enc = bytearray()
+            for x, v in enumerate(line):
+                a = line[x - 1] if x else 0
+                b = prev[x]
+                c = prev[x - 1] if x else 0
+                pred = [0, a, b, (a + b) >> 1, paeth(a, b, c)][ftype]
+                enc.append((v - pred) & 0xFF)
+            raw += bytes([ftype]) + bytes(enc)
+            prev = line
+
+        def chunk(kind, data):
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, 5, 8, 0, 0, 0, 0))
+               + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+        w, h, pixels = landcover.decode_png_gray(png)
+        self.assertEqual((w, h), (5, 5))
+        self.assertEqual(pixels, b"".join(rows))
+
     def test_land_cover_scales_risk(self):
         self.assertEqual(landcover.adjust_index(80, landcover.FUELS["barren"]["risk"]), 4)
         self.assertEqual(landcover.adjust_index(80, landcover.FUELS["grass"]["risk"]), 80)

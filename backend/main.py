@@ -540,8 +540,13 @@ async def risk_grid(
 
 ORNL_URL = "https://modis.ornl.gov/rst/api/v1/MCD12Q1"
 ORNL_CACHE_SECONDS = 7 * 24 * 3600   # land cover is yearly, it does not change
+# ORNL usually answers in ~1.5 s but sometimes takes 20+ s. MODIS only names the forest type
+# (the 10 m Esri map draws the borders), so after this we fall back to the global 0.1° map.
+ORNL_TIMEOUT_SECONDS = 5.0
 SIM_MAX_HOURS = 72
 SIM_CACHE_SECONDS = 30 * 60
+# Year of the 10 m Esri land cover map (Sentinel-2). A new year appears every spring.
+ESRI_YEAR = 2025
 
 
 class SimulateRequest(BaseModel):
@@ -566,18 +571,20 @@ async def modis_patch(lat: float, lon: float, km: int) -> landcover.ModisPatch |
     cached = cache.get(key)
     if cached is not None:
         return cached
-    try:
+    async def fetch() -> landcover.ModisPatch:
         modis_date = await modis_latest_date(lat, lon)
-        async with httpx.AsyncClient(timeout=httpx.Timeout(40.0), headers={"User-Agent": USER_AGENT,
-                                                                            "Accept": "application/json"}) as client:
+        async with httpx.AsyncClient(headers={"User-Agent": USER_AGENT, "Accept": "application/json"}) as client:
             response = await client.get(f"{ORNL_URL}/subset", params={
                 "latitude": lat, "longitude": lon, "band": "LC_Type1",
                 "startDate": modis_date, "endDate": modis_date,
                 "kmAboveBelow": km, "kmLeftRight": km,
             })
             response.raise_for_status()
-            patch = landcover.ModisPatch(response.json())
-    except (httpx.HTTPError, HTTPException, KeyError, IndexError, ValueError):
+            return landcover.ModisPatch(response.json())
+
+    try:
+        patch = await asyncio.wait_for(fetch(), ORNL_TIMEOUT_SECONDS)
+    except (TimeoutError, httpx.HTTPError, HTTPException, KeyError, IndexError, ValueError):
         return None  # fall back to the global 0.1° map
     cache.set(key, patch, ORNL_CACHE_SECONDS)
     return patch
@@ -626,23 +633,29 @@ async def simulate_fire(body: SimulateRequest):
         raise HTTPException(status_code=400, detail="Тут вода. Оберіть точку на суходолі.")
     fwi_today = state["now"]["fwi"]
 
-    weather, patch = await asyncio.gather(
-        hourly_forecast(lat, lon, hours),
-        modis_patch(lat, lon, int(simulate.MAX_HALF_M / 1000) + 1),
-    )
+    weather = await hourly_forecast(lat, lon, hours)
+    # Land cover only for the area the fire can reach (smaller request = faster ORNL answer).
+    half_km = simulate.first_half_m(weather, hours, fwi_today["ffmc"], fwi_today["bui"]) / 1000.0
+    patch = await modis_patch(lat, lon, min(100, math.ceil(half_km) + 1))
 
     def fuel_at(cell_lat: float, cell_lon: float) -> int:
         code = patch.class_at(cell_lat, cell_lon) if patch else None
         return code if code is not None else landcover.class_at(cell_lat, cell_lon)
 
+    def fine_cover(south, west, north, east, rows, cols):
+        return landcover.esri_cells(south, west, north, east, rows, cols, ESRI_YEAR)
+
     try:
         result = await asyncio.to_thread(
-            simulate.run, lat, lon, min(hours, len(weather)), weather, fwi_today["ffmc"], fwi_today["bui"], fuel_at,
+            simulate.run, lat, lon, min(hours, len(weather)), weather, fwi_today["ffmc"], fwi_today["bui"],
+            fuel_at, fine_cover,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    result["landcover_source"] = (f"NASA MODIS MCD12Q1 {patch.date[:4]}, 463 м (ORNL)" if patch
-                                  else "NASA MODIS MCD12Q1, карта 0,1°")
+    sources = [f"NASA MODIS MCD12Q1 {patch.date[:4]}, 463 м (ORNL)" if patch else "NASA MODIS MCD12Q1, карта 0,1°"]
+    if result.pop("fine_cover"):
+        sources.insert(0, f"Esri / Impact Observatory {ESRI_YEAR}, 10 м (Sentinel-2)")
+    result["landcover_source"] = " + ".join(sources)
     content = json.dumps(result, separators=(",", ":"))
     cache.set(key, content, SIM_CACHE_SECONDS)
     return Response(content=content, media_type="application/json")

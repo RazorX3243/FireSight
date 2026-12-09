@@ -43,6 +43,7 @@ _O1B = (250.0, 0.0350, 1.7)   # standing grass
 FUELS = {
     "conifer":     {"label": "Хвойний ліс",          "ros": [(_C2, 1.0)],              "q": 0.7, "bui0": 64,  "grass": False, "risk": 1.0},
     "rainforest":  {"label": "Вологий тропічний ліс", "ros": [(_D1, 0.5)],              "q": 0.9, "bui0": 32,  "grass": False, "risk": 0.5},
+    "sclerophyll": {"label": "Евкаліптовий / жорстколистий ліс", "ros": [(_C2, 1.0)],   "q": 0.7, "bui0": 64,  "grass": False, "risk": 1.0},
     "deciduous":   {"label": "Листяний ліс",          "ros": [(_D1, 1.0)],              "q": 0.9, "bui0": 32,  "grass": False, "risk": 0.8},
     "mixed":       {"label": "Мішаний ліс",           "ros": [(_C2, 0.5), (_D1, 0.5)],  "q": 0.8, "bui0": 50,  "grass": False, "risk": 0.9},
     "shrub":       {"label": "Чагарники",             "ros": [(_S1, 1.0)],              "q": 0.75, "bui0": 38, "grass": False, "risk": 1.0},
@@ -89,6 +90,10 @@ def fuel_of_class(code: int, lat: float = 0.0) -> str:
     # In the boreal zone "woody savanna" is open larch/pine taiga, which burns like a conifer forest.
     if code == 8 and abs(lat) >= 50.0:
         return "conifer"
+    # Evergreen broadleaf outside the tropics is not rainforest but dry eucalypt (Australia) or
+    # evergreen oak (Mediterranean): oily leaves and bark, among the fastest forest fires on Earth.
+    if code == 2 and abs(lat) >= 23.5:
+        return "sclerophyll"
     return IGBP.get(code, IGBP[0])[1]
 
 
@@ -198,6 +203,154 @@ class ModisPatch:
             value = self.values[row * self.cols + col]
             return value if 0 <= value <= 17 else None  # 255 = unclassified
         return None
+
+
+# ---------------------------------------------------------------------------
+# 10 m Esri / Impact Observatory land cover (Sentinel-2) on top of MODIS
+# ---------------------------------------------------------------------------
+# MODIS knows WHAT forest it is (conifer, deciduous...) but sees only 463 m pixels.
+# The Esri 10 m map knows exactly WHERE the water, fields, buildings and trees are,
+# but has a single "trees" class. Together: the 10 m map draws the borders, MODIS names the forest.
+# Service: Esri Living Atlas "Sentinel-2 10m Land Use/Land Cover", public, no key.
+
+ESRI_URL = "https://ic.imagery1.arcgis.com/arcgis/rest/services/Sentinel2_10m_LandCover/ImageServer/exportImage"
+ESRI_CLASSES = {1: "water", 2: "trees", 4: "flooded_vegetation", 5: "crops", 7: "built",
+                8: "bare", 9: "snow", 10: "clouds", 11: "rangeland"}
+ESRI_NOT_BURNING = {1, 8, 9}        # water, bare ground, snow/ice
+ESRI_UNKNOWN = {0, 10}              # no data, clouds -> trust MODIS
+ESRI_SAMPLES = 4                    # samples per simulation cell along each side
+ESRI_MAX_PX = 4000                  # service limit
+
+_FOREST = {"conifer", "rainforest", "sclerophyll", "deciduous", "mixed"}
+_WOODY = _FOREST | {"shrub", "savanna", "open_shrub"}
+_OPEN = {"grass", "savanna", "shrub", "open_shrub"}
+
+
+def combine_fuel(modis_code: int, esri_class: int, lat: float) -> str:
+    """Fuel type of a cell from its MODIS class (forest type) and its 10 m Esri class (what is there)."""
+    modis = fuel_of_class(modis_code, lat)
+    if esri_class in ESRI_UNKNOWN:
+        return modis
+    if esri_class == 1:
+        return "water"
+    if esri_class == 9:
+        return "snow"
+    if esri_class == 8:
+        return "barren"
+    if esri_class == 7:
+        return "urban"
+    if esri_class == 5:
+        return "cropland"
+    if esri_class == 4:
+        return "wetland"
+    if esri_class == 2:   # trees: MODIS says which ones
+        if modis in _WOODY:
+            return modis
+        return "conifer" if abs(lat) >= 50.0 else "mixed"
+    if esri_class == 11:  # rangeland: grass or shrubs, MODIS says which
+        return modis if modis in _OPEN else "grass"
+    return modis
+
+
+def decode_png_gray(data: bytes) -> tuple[int, int, bytes]:
+    """Minimal PNG reader for 8-bit greyscale images (what the Esri service returns). Standard library only."""
+    import struct
+    import zlib
+
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG")
+    pos, idat, width = 8, [], 0
+    while pos < len(data):
+        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        chunk = data[pos + 8:pos + 8 + length]
+        if kind == b"IHDR":
+            width, height, depth, color = struct.unpack(">IIBB", chunk[:10])
+            if depth != 8 or color != 0:
+                raise ValueError(f"unsupported PNG (depth {depth}, colour type {color})")
+        elif kind == b"IDAT":
+            idat.append(chunk)
+        elif kind == b"IEND":
+            break
+        pos += 12 + length
+    raw = zlib.decompress(b"".join(idat))
+    out = bytearray(width * height)
+    prev = bytearray(width)
+    for y in range(height):
+        start = y * (width + 1)
+        ftype = raw[start]
+        line = bytearray(raw[start + 1:start + 1 + width])
+        if ftype == 1:      # Sub
+            for x in range(1, width):
+                line[x] = (line[x] + line[x - 1]) & 0xFF
+        elif ftype == 2:    # Up
+            line = bytearray((a + b) & 0xFF for a, b in zip(line, prev))
+        elif ftype == 3:    # Average
+            for x in range(width):
+                left = line[x - 1] if x else 0
+                line[x] = (line[x] + ((left + prev[x]) >> 1)) & 0xFF
+        elif ftype == 4:    # Paeth
+            for x in range(width):
+                a = line[x - 1] if x else 0
+                b = prev[x]
+                c = prev[x - 1] if x else 0
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pred = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+                line[x] = (line[x] + pred) & 0xFF
+        out[y * width:(y + 1) * width] = line
+        prev = line
+    return width, height, bytes(out)
+
+
+def esri_cells(south: float, west: float, north: float, east: float, rows: int, cols: int,
+               year: int, timeout: float = 20.0) -> list[tuple[int, float]] | None:
+    """For every cell of a rows × cols lat/lon grid (row 0 = north): (most common 10 m class,
+    share of the cell that can burn). None if the service is unavailable.
+
+    Synchronous on purpose: it runs inside the simulation thread.
+    """
+    import json as _json
+    from datetime import datetime, timezone
+
+    import httpx
+
+    k = max(1, min(ESRI_SAMPLES, ESRI_MAX_PX // max(rows, cols)))
+    start = int(datetime(year, 1, 1, tzinfo=timezone.utc).timestamp() * 1000)
+    end = int(datetime(year + 1, 1, 1, tzinfo=timezone.utc).timestamp() * 1000) - 1
+    params = {
+        "bbox": f"{west},{south},{east},{north}", "bboxSR": 4326, "imageSR": 4326,
+        "size": f"{cols * k},{rows * k}", "format": "png", "pixelType": "U8",
+        "interpolation": "RSP_NearestNeighbor", "renderingRule": _json.dumps({"rasterFunction": "None"}),
+        "time": f"{start},{end}", "f": "image",
+    }
+    try:
+        response = httpx.get(ESRI_URL, params=params, timeout=timeout,
+                             headers={"User-Agent": "FireSight/0.1 (student wildfire project)"})
+        response.raise_for_status()
+        width, height, pixels = decode_png_gray(response.content)
+    except (httpx.HTTPError, ValueError, OSError):
+        return None
+    if width != cols * k or height != rows * k:
+        return None
+
+    cells = []
+    known_total = 0
+    for r in range(rows):
+        for c in range(cols):
+            counts: dict[int, int] = {}
+            for i in range(k):
+                base = (r * k + i) * width + c * k
+                for value in pixels[base:base + k]:
+                    counts[value] = counts.get(value, 0) + 1
+            known = {v: n for v, n in counts.items() if v not in ESRI_UNKNOWN}
+            if not known:
+                cells.append((0, 1.0))
+                continue
+            known_total += 1
+            total = sum(known.values())
+            burning = total - sum(n for v, n in known.items() if v in ESRI_NOT_BURNING)
+            cells.append((max(known, key=known.get), burning / total))
+    return cells if known_total else None
 
 
 # ---------------------------------------------------------------------------

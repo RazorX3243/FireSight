@@ -107,6 +107,12 @@ def _fastest_spread_m(hours: list[dict], bui: float) -> float:
                for w in hours)
 
 
+def first_half_m(weather: list[dict], hours: int, ffmc_start: float, bui: float) -> float:
+    """Half-size of the first simulation area, m (so the caller can fetch land cover for just that)."""
+    hourly = hourly_weather(weather[:hours], ffmc_start)
+    return min(MAX_HALF_M, max(MIN_HALF_M, _fastest_spread_m(hourly, bui) * 1.1 + 300.0))
+
+
 def _grid(lat: float, lon: float, half_m: float) -> dict:
     cell_m = max(MIN_CELL_M, 2.0 * half_m / GRID_CELLS)
     n = GRID_CELLS
@@ -158,34 +164,45 @@ def _spread(grid: dict, fuel: list[int], patchiness: list[float], tables, hours:
 
 
 def run(lat: float, lon: float, hours: int, weather: list[dict], ffmc_start: float, bui: float,
-        fuel_at) -> dict:
+        fuel_at, fine_cover=None) -> dict:
     """Simulates `hours` hours of spread from (lat, lon).
 
     weather: hourly dicts with temperature, humidity, wind_speed (km/h), wind_direction
              (degrees, where the wind comes FROM), precipitation (mm).
     ffmc_start, bui: today's fuel moisture state from the daily FWI run.
-    fuel_at(lat, lon) -> IGBP class code (land cover lookup).
+    fuel_at(lat, lon) -> IGBP class code (MODIS land cover lookup).
+    fine_cover(south, west, north, east, rows, cols) -> per cell (10 m class, share that can burn)
+             or None: the detailed 10 m map (landcover.esri_cells). Optional.
     """
     hourly = hourly_weather(weather[:hours], ffmc_start)
     tables = _ros_tables(hourly, bui)
     rnd = random.Random(f"{lat:.4f},{lon:.4f}")
 
-    half = min(MAX_HALF_M, max(MIN_HALF_M, _fastest_spread_m(hourly, bui) * 1.1 + 300.0))
+    half = first_half_m(weather, hours, ffmc_start, bui)
     for attempt in range(3):
         grid = _grid(lat, lon, half)
         rows, cols = grid["rows"], grid["cols"]
-        classes, fuel = [], []
+        fine = fine_cover(grid["south"], grid["west"], grid["north"], grid["east"], rows, cols) if fine_cover else None
+        fuel, density = [], []
         for r in range(rows):
             cell_lat = grid["north"] - (r + 0.5) * grid["dlat"]
             for c in range(cols):
                 code = fuel_at(cell_lat, grid["west"] + (c + 0.5) * grid["dlon"])
-                classes.append(code)
-                fuel.append(landcover.FUEL_ID[landcover.fuel_of_class(code, cell_lat)])
+                if fine:
+                    # 10 m map: what is in the cell; MODIS: which forest. A cell crossed by a
+                    # stream or a road burns slower, in proportion to how much of it can burn.
+                    esri_class, share = fine[r * cols + c]
+                    key = landcover.combine_fuel(code, esri_class, cell_lat)
+                    density.append(max(0.15, share))
+                else:
+                    key = landcover.fuel_of_class(code, cell_lat)
+                    density.append(1.0)
+                fuel.append(landcover.FUEL_ID[key])
         start = (rows // 2) * cols + cols // 2
         if not landcover.FUELS[landcover.FUEL_KEYS[fuel[start]]]["ros"]:
             label = landcover.FUELS[landcover.FUEL_KEYS[fuel[start]]]["label"].lower()
             raise ValueError(f"У цій точці не горить: {label}. Оберіть місце з рослинністю.")
-        patchiness = [1.0 + FUEL_VARIATION * (2.0 * rnd.random() - 1.0) for _ in fuel]
+        patchiness = [(1.0 + FUEL_VARIATION * (2.0 * rnd.random() - 1.0)) * d for d in density]
         arrival = _spread(grid, fuel, patchiness, tables, hours)
 
         # If the fire stayed small, zoom in so it is drawn with more detail.
@@ -200,7 +217,9 @@ def run(lat: float, lon: float, hours: int, weather: list[dict], ffmc_start: flo
             break
         half = new_half
 
-    return _result(lat, lon, hours, grid, fuel, arrival, hourly, bui, reach)
+    result = _result(lat, lon, hours, grid, fuel, arrival, hourly, bui, reach)
+    result["fine_cover"] = bool(fine)
+    return result
 
 
 def _result(lat, lon, hours, grid, fuel, arrival, hourly, bui, reach) -> dict:

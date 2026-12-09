@@ -39,6 +39,7 @@
 | Рослинність усієї Землі (NASA MODIS, 17 класів) → тип палива; глобальна карта 0,1° + пікселі 463 м з ORNL | [`backend/landcover.py`](../backend/landcover.py), [`tools/build_landcover.py`](../tools/build_landcover.py) | ✅ |
 | Ризик × рослинність (пустеля, лід, вода, озера більше не «червоні») | `risk_point()`, `risk_grid()` | ✅ |
 | `/api/simulate`: поширення вогню по паливу (FBP), погода щогодини, еліпс за вітром, Дейкстра; вода не горить, сніг зупиняє | [`backend/simulate.py`](../backend/simulate.py), `simulate_fire()` | ✅ |
+| Деталі 10 м: Esri / Impact Observatory (Sentinel-2) поверх MODIS — межі води, полів, забудови; MODIS — тип лісу | `landcover.esri_cells()`, `combine_fuel()` | ✅ |
 | Тести симуляції (вітер, вода, типи палива, сніг) | [`backend/test_simulate.py`](../backend/test_simulate.py) | ✅ |
 | `/api/fires` без поодиноких мікровогників (нема сусіда в 1,5 км), `include_single=true` вертає | `drop_single_fires()` | ✅ |
 
