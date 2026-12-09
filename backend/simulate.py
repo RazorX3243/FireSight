@@ -2,10 +2,13 @@
 
 Model, in short:
   * The area around the ignition point is a square grid (row 0 = north) with a fuel
-    type in every cell, taken from the MODIS land cover (see landcover.py).
+    type in every cell: the 10 m Esri map says what is there (water, field, trees...),
+    MODIS says which trees (see landcover.py).
   * Weather goes hour by hour (Open-Meteo forecast): temperature, humidity, wind
     and rain update the fine-fuel moisture (hourly FFMC), which with the wind gives
     ISI, the spread index. Nights are damper, so fires slow down at night.
+    Under snow (more than SNOW_STOP_M on the ground) nothing spreads.
+  * Terrain (terrain.py): uphill the fire runs faster (FBP slope factor, up to 10×), downhill slower.
   * In each fuel the fire spreads as an ellipse stretched downwind (Canadian FBP System):
     head speed from ISI and BUI, back speed from the "backwards" ISI, width from the
     length-to-breadth ratio. For a step from one cell to a neighbour we take the
@@ -23,6 +26,7 @@ import random
 
 import landcover
 import risk
+import terrain
 
 GRID_CELLS = 151            # cells along each side (odd: the ignition point is the centre cell)
 MIN_HALF_M = 1500.0         # smallest half-size of the area, m
@@ -124,7 +128,8 @@ def _grid(lat: float, lon: float, half_m: float) -> dict:
             "north": north, "south": north - dlat * n, "west": west, "east": west + dlon * n}
 
 
-def _spread(grid: dict, fuel: list[int], patchiness: list[float], tables, hours: int) -> list[float]:
+def _spread(grid: dict, fuel: list[int], patchiness: list[float], tables, hours: int,
+            elevation: list[float] | None = None) -> list[float]:
     """Dijkstra over the grid: arrival time (hours) of the fire in every cell."""
     rows, cols, cell = grid["rows"], grid["cols"], grid["cell_m"]
     burnable = [landcover.FUELS[landcover.FUEL_KEYS[f]]["ros"] != [] for f in fuel]
@@ -156,6 +161,8 @@ def _spread(grid: dict, fuel: list[int], patchiness: list[float], tables, hours:
                 continue
             # Half the way through each cell's fuel; m / (m/min) -> minutes -> hours.
             step = (dist * cell / 2.0) * (1.0 / s_u + 1.0 / s_v) / 60.0
+            if elevation is not None:
+                step /= terrain.slope_factor(elevation[v] - elevation[u], dist * cell)
             tv = t + step
             if tv < arrival[v] and tv <= hours:
                 arrival[v] = tv
@@ -164,7 +171,7 @@ def _spread(grid: dict, fuel: list[int], patchiness: list[float], tables, hours:
 
 
 def run(lat: float, lon: float, hours: int, weather: list[dict], ffmc_start: float, bui: float,
-        fuel_at, fine_cover=None) -> dict:
+        fuel_at, fine_cover=None, relief=None) -> dict:
     """Simulates `hours` hours of spread from (lat, lon).
 
     weather: hourly dicts with temperature, humidity, wind_speed (km/h), wind_direction
@@ -173,16 +180,21 @@ def run(lat: float, lon: float, hours: int, weather: list[dict], ffmc_start: flo
     fuel_at(lat, lon) -> IGBP class code (MODIS land cover lookup).
     fine_cover(south, west, north, east, rows, cols) -> per cell (10 m class, share that can burn)
              or None: the detailed 10 m map (landcover.esri_cells). Optional.
+    relief(south, west, north, east, rows, cols, cell_m) -> height of every cell, m, or None
+             (terrain.elevation_grid). Optional: without it the ground is flat.
     """
     hourly = hourly_weather(weather[:hours], ffmc_start)
     tables = _ros_tables(hourly, bui)
     rnd = random.Random(f"{lat:.4f},{lon:.4f}")
 
     half = first_half_m(weather, hours, ffmc_start, bui)
-    for attempt in range(3):
+    attempts = 4
+    for attempt in range(attempts):
         grid = _grid(lat, lon, half)
         rows, cols = grid["rows"], grid["cols"]
         fine = fine_cover(grid["south"], grid["west"], grid["north"], grid["east"], rows, cols) if fine_cover else None
+        elevation = (relief(grid["south"], grid["west"], grid["north"], grid["east"], rows, cols, grid["cell_m"])
+                     if relief else None)
         fuel, density = [], []
         for r in range(rows):
             cell_lat = grid["north"] - (r + 0.5) * grid["dlat"]
@@ -203,23 +215,53 @@ def run(lat: float, lon: float, hours: int, weather: list[dict], ffmc_start: flo
             label = landcover.FUELS[landcover.FUEL_KEYS[fuel[start]]]["label"].lower()
             raise ValueError(f"У цій точці не горить: {label}. Оберіть місце з рослинністю.")
         patchiness = [(1.0 + FUEL_VARIATION * (2.0 * rnd.random() - 1.0)) * d for d in density]
-        arrival = _spread(grid, fuel, patchiness, tables, hours)
+        arrival = _spread(grid, fuel, patchiness, tables, hours, elevation)
 
-        # If the fire stayed small, zoom in so it is drawn with more detail.
         reach = 0.0
         cr, cc = rows // 2, cols // 2
+        at_edge = False
         for i, t in enumerate(arrival):
             if t <= hours:
                 r, c = divmod(i, cols)
                 reach = max(reach, math.hypot(r - cr, c - cc) * grid["cell_m"])
+                at_edge = at_edge or r in (0, rows - 1) or c in (0, cols - 1)
+        if attempt == attempts - 1:
+            break
+        # The fire reached the edge (e.g. it ran up a slope faster than flat ground would allow):
+        # take a bigger area. If it stayed small, zoom in so it is drawn with more detail.
+        if at_edge and half < MAX_HALF_M:
+            half = min(MAX_HALF_M, half * 2.0)
+            continue
         new_half = max(MIN_HALF_M, reach * 1.3 + 2 * grid["cell_m"])
-        if new_half >= half * 0.6 or attempt == 2:
+        if new_half >= half * 0.6:
             break
         half = new_half
 
     result = _result(lat, lon, hours, grid, fuel, arrival, hourly, bui, reach)
     result["fine_cover"] = bool(fine)
+    result["summary"]["relief"] = _relief_summary(grid, elevation, arrival, hours)
     return result
+
+
+def _relief_summary(grid: dict, elevation: list[float] | None, arrival: list[float], hours: int) -> dict | None:
+    """Heights around the fire and the steepest slope it climbed (between neighbouring cells)."""
+    if elevation is None:
+        return None
+    rows, cols, cell = grid["rows"], grid["cols"], grid["cell_m"]
+    burned = [i for i, t in enumerate(arrival) if t <= hours]
+    steepest = 0.0
+    for i in burned:
+        r, c = divmod(i, cols)
+        for dr, dc in ((0, 1), (1, 0)):
+            rr, cc = r + dr, c + dc
+            if rr < rows and cc < cols and arrival[rr * cols + cc] <= hours:
+                steepest = max(steepest, abs(elevation[rr * cols + cc] - elevation[i]) / cell)
+    heights = [elevation[i] for i in burned] or [elevation[(rows // 2) * cols + cols // 2]]
+    return {
+        "area_min_m": round(min(elevation)), "area_max_m": round(max(elevation)),
+        "burned_min_m": round(min(heights)), "burned_max_m": round(max(heights)),
+        "steepest_slope_pct": round(steepest * 100),
+    }
 
 
 def _result(lat, lon, hours, grid, fuel, arrival, hourly, bui, reach) -> dict:

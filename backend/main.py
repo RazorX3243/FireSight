@@ -33,6 +33,7 @@ from pydantic import BaseModel, Field
 import landcover
 import risk
 import simulate
+import terrain
 
 BASE_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = BASE_DIR.parent / "frontend"
@@ -645,10 +646,13 @@ async def simulate_fire(body: SimulateRequest):
     def fine_cover(south, west, north, east, rows, cols):
         return landcover.esri_cells(south, west, north, east, rows, cols, ESRI_YEAR)
 
+    def relief(south, west, north, east, rows, cols, cell_m):
+        return terrain.elevation_grid(south, west, north, east, rows, cols, cell_m)
+
     try:
         result = await asyncio.to_thread(
             simulate.run, lat, lon, min(hours, len(weather)), weather, fwi_today["ffmc"], fwi_today["bui"],
-            fuel_at, fine_cover,
+            fuel_at, fine_cover, relief,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -656,6 +660,7 @@ async def simulate_fire(body: SimulateRequest):
     if result.pop("fine_cover"):
         sources.insert(0, f"Esri / Impact Observatory {ESRI_YEAR}, 10 м (Sentinel-2)")
     result["landcover_source"] = " + ".join(sources)
+    result["terrain_source"] = terrain.SOURCE if result["summary"]["relief"] else None
     content = json.dumps(result, separators=(",", ":"))
     cache.set(key, content, SIM_CACHE_SECONDS)
     return Response(content=content, media_type="application/json")

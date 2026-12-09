@@ -252,54 +252,67 @@ def combine_fuel(modis_code: int, esri_class: int, lat: float) -> str:
     return modis
 
 
-def decode_png_gray(data: bytes) -> tuple[int, int, bytes]:
-    """Minimal PNG reader for 8-bit greyscale images (what the Esri service returns). Standard library only."""
+def decode_png(data: bytes) -> tuple[int, int, int, bytes]:
+    """Minimal PNG reader: 8-bit greyscale (Esri land cover) or RGB (elevation tiles).
+
+    Returns (width, height, channels, pixel bytes row by row). Standard library only.
+    """
     import struct
     import zlib
 
     if data[:8] != b"\x89PNG\r\n\x1a\n":
         raise ValueError("not a PNG")
-    pos, idat, width = 8, [], 0
+    pos, idat, width, height, bpp = 8, [], 0, 0, 1
     while pos < len(data):
         length, kind = struct.unpack(">I4s", data[pos:pos + 8])
         chunk = data[pos + 8:pos + 8 + length]
         if kind == b"IHDR":
             width, height, depth, color = struct.unpack(">IIBB", chunk[:10])
-            if depth != 8 or color != 0:
+            if depth != 8 or color not in (0, 2) or chunk[12] != 0:
                 raise ValueError(f"unsupported PNG (depth {depth}, colour type {color})")
+            bpp = 1 if color == 0 else 3
         elif kind == b"IDAT":
             idat.append(chunk)
         elif kind == b"IEND":
             break
         pos += 12 + length
     raw = zlib.decompress(b"".join(idat))
-    out = bytearray(width * height)
-    prev = bytearray(width)
+    stride = width * bpp
+    out = bytearray(stride * height)
+    prev = bytearray(stride)
     for y in range(height):
-        start = y * (width + 1)
+        start = y * (stride + 1)
         ftype = raw[start]
-        line = bytearray(raw[start + 1:start + 1 + width])
+        line = bytearray(raw[start + 1:start + 1 + stride])
         if ftype == 1:      # Sub
-            for x in range(1, width):
-                line[x] = (line[x] + line[x - 1]) & 0xFF
+            for x in range(bpp, stride):
+                line[x] = (line[x] + line[x - bpp]) & 0xFF
         elif ftype == 2:    # Up
             line = bytearray((a + b) & 0xFF for a, b in zip(line, prev))
         elif ftype == 3:    # Average
-            for x in range(width):
-                left = line[x - 1] if x else 0
+            for x in range(stride):
+                left = line[x - bpp] if x >= bpp else 0
                 line[x] = (line[x] + ((left + prev[x]) >> 1)) & 0xFF
         elif ftype == 4:    # Paeth
-            for x in range(width):
-                a = line[x - 1] if x else 0
+            for x in range(stride):
+                a = line[x - bpp] if x >= bpp else 0
                 b = prev[x]
-                c = prev[x - 1] if x else 0
+                c = prev[x - bpp] if x >= bpp else 0
                 p = a + b - c
                 pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
                 pred = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
                 line[x] = (line[x] + pred) & 0xFF
-        out[y * width:(y + 1) * width] = line
+        out[y * stride:(y + 1) * stride] = line
         prev = line
-    return width, height, bytes(out)
+    return width, height, bpp, bytes(out)
+
+
+def decode_png_gray(data: bytes) -> tuple[int, int, bytes]:
+    """8-bit greyscale PNG (what the Esri land cover service returns)."""
+    width, height, channels, pixels = decode_png(data)
+    if channels != 1:
+        raise ValueError("expected a greyscale PNG")
+    return width, height, pixels
 
 
 def esri_cells(south: float, west: float, north: float, east: float, rows: int, cols: int,

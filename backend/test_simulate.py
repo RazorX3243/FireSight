@@ -8,6 +8,7 @@ import unittest
 
 import landcover
 import simulate
+import terrain
 
 # Dry, windy summer afternoon, wind FROM the west (blows to the east), steady for the whole run.
 WEATHER = [{"temperature": 30.0, "humidity": 25.0, "wind_speed": 20.0, "wind_direction": 270.0,
@@ -82,6 +83,25 @@ class SimulationTest(unittest.TestCase):
         for row in result["arrival"]:
             self.assertTrue(all(t is None for t in row[centre + 2:]), "fire crossed the river from the 10 m map")
         self.assertTrue(result["fine_cover"])
+
+    def test_fire_runs_uphill(self):
+        # No wind; the ground rises to the east with a 30 % slope.
+        calm = [{**w, "wind_speed": 0.0} for w in WEATHER]
+        def relief(south, west, north, east, rows, cols, cell_m):
+            return [max(0.0, (c - cols // 2) * cell_m * 0.3 + 1000.0) for r in range(rows) for c in range(cols)]
+        flat = simulate.run(LAT, LON, 6, calm, FFMC, BUI, lambda lat, lon: 10)
+        hill = simulate.run(LAT, LON, 6, calm, FFMC, BUI, lambda lat, lon: 10, None, relief)
+        # On flat ground a calm fire is round; on the slope it runs uphill (east) much further than downhill.
+        self.assertLessEqual(abs(reach(flat, (0, 1)) - reach(flat, (0, -1))), 3 * flat["cell_m"])
+        self.assertGreater(reach(hill, (0, 1)), 1.8 * reach(hill, (0, -1)))
+        self.assertEqual(hill["summary"]["relief"]["steepest_slope_pct"], 30)
+
+    def test_slope_factor(self):
+        self.assertEqual(terrain.slope_factor(0, 100), 1.0)
+        self.assertAlmostEqual(terrain.slope_factor(30, 100), 2.3, delta=0.1)   # FBP: 30 % slope ~2.3x
+        self.assertAlmostEqual(terrain.slope_factor(100, 100), 10.0, delta=0.1)  # capped at 10x
+        self.assertLess(terrain.slope_factor(-30, 100), 1.0)
+        self.assertGreaterEqual(terrain.slope_factor(-100, 100), 0.5)
 
     def test_combine_fuel(self):
         self.assertEqual(landcover.combine_fuel(1, 2, 45.0), "conifer")    # trees + MODIS conifer
