@@ -13,6 +13,7 @@ The frontend is served from the same server, so one command runs everything.
 
 import asyncio
 import csv
+import gzip
 import io
 import json
 import math
@@ -107,17 +108,30 @@ class TTLCache:
     def __init__(self) -> None:
         self._data: dict[str, tuple[float, object]] = {}
 
+    # Expired values are kept this long as a fallback for when the source is down (demo safety).
+    STALE_SECONDS = 2 * 24 * 60 * 60
+    MAX_ITEMS = 200_000
+
     def get(self, key: str):
         item = self._data.get(key)
         if item is None:
             return None
         expires_at, value = item
         if time.time() > expires_at:
-            del self._data[key]
             return None
         return value
 
+    def get_stale(self, key: str):
+        """The last value even if expired (but not older than STALE_SECONDS past expiry), or None."""
+        item = self._data.get(key)
+        if item is None or time.time() > item[0] + self.STALE_SECONDS:
+            return None
+        return item[1]
+
     def set(self, key: str, value, ttl_seconds: float) -> None:
+        if len(self._data) >= self.MAX_ITEMS:
+            now = time.time()
+            self._data = {k: v for k, v in self._data.items() if now <= v[0] + self.STALE_SECONDS}
         self._data[key] = (time.time() + ttl_seconds, value)
 
 
@@ -150,9 +164,10 @@ async def weather(
     if cached is not None:
         return cached
 
-    data = await fetch_json(
-        "https://api.open-meteo.com/v1/forecast",
-        {
+    try:
+        data = await fetch_json(
+            "https://api.open-meteo.com/v1/forecast",
+            {
             "latitude": lat,
             "longitude": lon,
             "current": ",".join([
@@ -166,8 +181,13 @@ async def weather(
             ]),
             "wind_speed_unit": "kmh",
             "timezone": "auto",
-        },
-    )
+            },
+        )
+    except HTTPException:
+        stale = cache.get_stale(key)
+        if stale is None:
+            raise
+        return {**stale, "stale": True}  # Open-Meteo is down: the last known weather here
     current = data.get("current", {})
     result = {
         "lat": lat,
@@ -274,6 +294,33 @@ _fires_cache: dict[tuple[str, int], tuple[float, list[tuple]]] = {}
 _fires_locks: dict[tuple[str, int], asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
+FIRMS_DISK_DIR = BASE_DIR / "data" / "cache"
+
+
+def _firms_disk_path(source: str, dates: int) -> Path:
+    return FIRMS_DISK_DIR / f"firms_{source}_{dates}.csv.gz"
+
+
+def _firms_from_disk(source: str, dates: int) -> tuple[float, list[tuple]] | None:
+    """The last good NASA answer saved on disk (survives a server restart), or None."""
+    path = _firms_disk_path(source, dates)
+    try:
+        text = gzip.decompress(path.read_bytes()).decode("utf-8")
+        return path.stat().st_mtime, parse_firms_csv(text)
+    except (OSError, ValueError, EOFError):
+        return None
+
+
+def _firms_to_disk(source: str, dates: int, text: str) -> None:
+    try:
+        FIRMS_DISK_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = _firms_disk_path(source, dates).with_suffix(".tmp")
+        tmp.write_bytes(gzip.compress(text.encode("utf-8"), compresslevel=6))
+        tmp.replace(_firms_disk_path(source, dates))
+    except OSError:
+        pass  # a read-only disk only means no copy for the next restart
+
+
 async def get_firms_rows(source: str, dates: int) -> tuple[list[tuple], float, bool]:
     """Returns (rows, fetched_at, is_stale). Calls NASA at most once per FIRMS_CACHE_SECONDS."""
     key = (source, dates)
@@ -293,9 +340,14 @@ async def get_firms_rows(source: str, dates: int) -> tuple[list[tuple], float, b
                 raise ValueError(text.strip()[:200] or "empty response")
             rows = await asyncio.to_thread(parse_firms_csv, text)
         except (httpx.HTTPError, ValueError) as exc:
+            if not cached:
+                cached = await asyncio.to_thread(_firms_from_disk, source, dates)
+                if cached:
+                    _fires_cache[key] = cached
             if cached:
                 return cached[1], cached[0], True  # NASA is unavailable: serve the last good data
             raise HTTPException(status_code=502, detail=f"NASA FIRMS недоступний: {exc}") from exc
+        await asyncio.to_thread(_firms_to_disk, source, dates, text)
 
         fetched_at = time.time()
         _fires_cache[key] = (fetched_at, rows)
@@ -413,18 +465,26 @@ async def fetch_risk_points(points: list[tuple[float, float]]) -> list[dict]:
 
     for start in range(0, len(missing), OPEN_METEO_BATCH):
         chunk = missing[start:start + OPEN_METEO_BATCH]
-        data = await fetch_json(
-            "https://api.open-meteo.com/v1/forecast",
-            {
-                "latitude": ",".join(f"{lat:.4f}" for lat, _ in chunk),
-                "longitude": ",".join(f"{lon:.4f}" for _, lon in chunk),
-                "daily": RISK_DAILY_VARS,
-                "past_days": RISK_PAST_DAYS,
-                "forecast_days": RISK_FORECAST_DAYS,
-                "timezone": "auto",  # "today" = local date at each point
-                "wind_speed_unit": "kmh",
-            },
-        )
+        try:
+            data = await fetch_json(
+                "https://api.open-meteo.com/v1/forecast",
+                {
+                    "latitude": ",".join(f"{lat:.4f}" for lat, _ in chunk),
+                    "longitude": ",".join(f"{lon:.4f}" for _, lon in chunk),
+                    "daily": RISK_DAILY_VARS,
+                    "past_days": RISK_PAST_DAYS,
+                    "forecast_days": RISK_FORECAST_DAYS,
+                    "timezone": "auto",  # "today" = local date at each point
+                    "wind_speed_unit": "kmh",
+                },
+            )
+        except HTTPException:
+            # Open-Meteo is down or over its limit: use the last known risk for these points.
+            stale = {p: cache.get_stale(_risk_key(*p)) for p in chunk}
+            if any(v is None for v in stale.values()):
+                raise
+            results.update(stale)
+            continue
         if isinstance(data, dict):  # one location -> object, several -> list
             data = [data]
         for point, item in zip(chunk, data):
@@ -536,6 +596,43 @@ async def risk_grid(
 
 
 # ---------------------------------------------------------------------------
+# Historical fires (prepared offline by tools/build_history.py from the NASA FIRMS archive)
+# ---------------------------------------------------------------------------
+
+HISTORY_PATH = BASE_DIR / "data" / "history.json"
+HISTORY_POINTS_PATH = BASE_DIR / "data" / "history_points.json.gz"
+_history: dict | None = None
+_history_points: dict | None = None
+
+
+def _load_history() -> tuple[dict, dict]:
+    global _history, _history_points
+    if _history is None:
+        _history = json.loads(HISTORY_PATH.read_text(encoding="utf-8"))
+        _history_points = json.loads(gzip.decompress(HISTORY_POINTS_PATH.read_bytes()).decode("utf-8"))
+    return _history, _history_points
+
+
+@app.get("/api/fires/history")
+async def fires_history(id: str | None = Query(None, description="One fire with its satellite points")):
+    """Famous wildfires with real satellite perimeters (NASA FIRMS archive) and facts.
+
+    Without `id`: the whole list (perimeter + satellite summary per fire).
+    With `id`: that fire plus `points` [[lat, lon, day_from_start, frp], ...] for a day-by-day animation.
+    """
+    history, points = _load_history()
+    if id is None:
+        return Response(content=json.dumps(history, ensure_ascii=False, separators=(",", ":")),
+                        media_type="application/json")
+    fire = next((f for f in history["fires"] if f["id"] == id), None)
+    if fire is None:
+        raise HTTPException(status_code=404, detail=f"Немає пожежі з id «{id}»")
+    detail = {**fire, "points_fields": ["lat", "lon", "day", "frp"], "points": points.get(id, [])}
+    return Response(content=json.dumps(detail, ensure_ascii=False, separators=(",", ":")),
+                    media_type="application/json")
+
+
+# ---------------------------------------------------------------------------
 # Fire-spread simulation on real land cover
 # ---------------------------------------------------------------------------
 
@@ -592,17 +689,24 @@ async def modis_patch(lat: float, lon: float, km: int) -> landcover.ModisPatch |
 
 
 async def hourly_forecast(lat: float, lon: float, hours: int) -> list[dict]:
-    data = await fetch_json(
-        "https://api.open-meteo.com/v1/forecast",
-        {
-            "latitude": lat,
-            "longitude": lon,
-            "hourly": "temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,precipitation,snow_depth",
-            "forecast_hours": hours,   # starts at the current hour
-            "wind_speed_unit": "kmh",
-            "timezone": "auto",
-        },
-    )
+    key = f"hourly:{lat:.2f}:{lon:.2f}:{hours}"
+    try:
+        data = await fetch_json(
+            "https://api.open-meteo.com/v1/forecast",
+            {
+                "latitude": lat,
+                "longitude": lon,
+                "hourly": "temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,precipitation,snow_depth",
+                "forecast_hours": hours,   # starts at the current hour
+                "wind_speed_unit": "kmh",
+                "timezone": "auto",
+            },
+        )
+        cache.set(key, data, ttl_seconds=30 * 60)
+    except HTTPException:
+        data = cache.get_stale(key)  # Open-Meteo is down: the last forecast we got for this place
+        if data is None:
+            raise
     h = data["hourly"]
     out = []
     for i, t in enumerate(h["time"]):
@@ -664,6 +768,40 @@ async def simulate_fire(body: SimulateRequest):
     content = json.dumps(result, separators=(",", ":"))
     cache.set(key, content, SIM_CACHE_SECONDS)
     return Response(content=content, media_type="application/json")
+
+
+# ---------------------------------------------------------------------------
+# Warm-up: on start, load what the first visitor sees, so the demo opens fast
+# (a free server that just woke up has an empty cache).
+# ---------------------------------------------------------------------------
+
+WARM_RISK_POINTS = [(50.45, 30.52), (51.3, 29.7), (46.64, 32.61), (34.07, -118.54), (-33.87, 151.21)]
+_warmup_task: asyncio.Task | None = None
+
+
+async def warm_up() -> None:
+    steps = [
+        ("пожежі за 24 год", get_firms_rows(FIRMS_DEFAULT_SOURCE, 2) if FIRMS_KEY else None),
+        ("ризик у демо-точках", fetch_risk_points(WARM_RISK_POINTS)),
+        ("ризик на карті світу", risk_grid(south=-60.0, west=-180.0, north=80.0, east=180.0, day=0)),
+        ("історичні пожежі", asyncio.to_thread(_load_history)),
+    ]
+    for name, job in steps:
+        if job is None:
+            continue
+        started = time.time()
+        try:
+            await job
+            print(f"[warm-up] {name}: {time.time() - started:.1f} с", flush=True)
+        except Exception as exc:  # warm-up is best effort: the endpoints still work without it
+            print(f"[warm-up] {name}: не вдалося ({exc})", flush=True)
+
+
+@app.on_event("startup")
+async def start_warm_up() -> None:
+    global _warmup_task
+    if os.getenv("FIRESIGHT_NO_WARMUP") != "1":
+        _warmup_task = asyncio.create_task(warm_up())  # in the background: the server answers at once
 
 
 # Frontend (must be mounted last so /api/* routes win).

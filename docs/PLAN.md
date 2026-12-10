@@ -40,6 +40,8 @@
 | Ризик × рослинність (пустеля, лід, вода, озера більше не «червоні») | `risk_point()`, `risk_grid()` | ✅ |
 | `/api/simulate`: поширення вогню по паливу (FBP), погода щогодини, еліпс за вітром, Дейкстра; вода не горить, сніг зупиняє | [`backend/simulate.py`](../backend/simulate.py), `simulate_fire()` | ✅ |
 | Деталі 10 м: Esri / Impact Observatory (Sentinel-2) поверх MODIS — межі води, полів, забудови; MODIS — тип лісу | `landcover.esri_cells()`, `combine_fuel()` | ✅ |
+| `/api/fires/history`: 19 відомих пожеж, для 16 — справжній контур згарища й точки по днях з архіву NASA FIRMS | [`tools/build_history.py`](../tools/build_history.py) | ✅ |
+| Надійність: остання вдала відповідь, якщо Open-Meteo / NASA лежить (пожежі — ще й на диску); прогрів кешу при старті | [`backend/main.py`](../backend/main.py) | ✅ |
 | Рельєф: висоти AWS Terrain Tiles, швидше вгору по схилу (FBP), повільніше вниз; ділянка росте, якщо вогонь дійшов до краю | [`backend/terrain.py`](../backend/terrain.py) | ✅ |
 | Тести симуляції (вітер, вода, типи палива, сніг, схил) | [`backend/test_simulate.py`](../backend/test_simulate.py) | ✅ |
 | `/api/fires` без поодиноких мікровогників (нема сусіда в 1,5 км), `include_single=true` вертає | `drop_single_fires()` | ✅ |
