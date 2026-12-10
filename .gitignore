@@ -15,3 +15,6 @@ Thumbs.db
 
 # архів NASA FIRMS для tools/build_static_mask.py (сотні МБ)
 tools/_firms_cache/
+
+# остання відповідь NASA на випадок, якщо сервіс ляже (backend/main.py)
+backend/data/cache/

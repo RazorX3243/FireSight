@@ -7,7 +7,9 @@ async function getJson(path, options) {
   if (!response.ok) {
     let detail = response.statusText;
     try { detail = (await response.json()).detail || detail; } catch { /* not json */ }
-    throw new Error(detail);
+    const err = new Error(detail);
+    err.status = response.status; // 400 = запит не має сенсу (наприклад, точка на воді)
+    throw err;
   }
   return response.json();
 }

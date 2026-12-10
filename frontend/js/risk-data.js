@@ -126,6 +126,7 @@ function normalizeRisk(data) {
     fwi: data.now.fwi || null,
     factors: data.factors || {},
     forecast: (data.forecast || []).map(day),
+    landcover: data.landcover || null, // рослинність навколо (NASA MODIS): name, fuel_label, factor
     stub: false,
   };
 }

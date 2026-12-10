@@ -94,6 +94,34 @@ def ffmc(temp: float, rh: float, wind: float, rain: float, ffmc_prev: float) -> 
     return min(max(59.5 * (250.0 - m) / (147.2 + m), 0.0), 101.0)
 
 
+def hourly_ffmc(temp: float, rh: float, wind: float, rain: float, ffmc_prev: float) -> float:
+    """FFMC after one hour of weather (Van Wagner 1977, as in cffdrs::hffmc).
+
+    Same physics as the daily code, but with a one-hour drying/wetting step and no
+    canopy interception. Used by the fire-spread simulation to follow day and night.
+    """
+    rh = min(max(rh, 0.0), 100.0)
+    mo = 147.27723 * (101.0 - ffmc_prev) / (59.5 + ffmc_prev)
+    if rain > 0:
+        wetting = 42.5 * rain * math.exp(-100.0 / (251.0 - mo)) * (1.0 - math.exp(-6.93 / rain))
+        if mo > 150.0:
+            wetting += 0.0015 * (mo - 150.0) ** 2 * math.sqrt(rain)
+        mo = min(mo + wetting, 250.0)
+    ed = 0.942 * rh ** 0.679 + 11.0 * math.exp((rh - 100.0) / 10.0) + 0.18 * (21.1 - temp) * (1.0 - math.exp(-0.115 * rh))
+    ew = 0.618 * rh ** 0.753 + 10.0 * math.exp((rh - 100.0) / 10.0) + 0.18 * (21.1 - temp) * (1.0 - math.exp(-0.115 * rh))
+    if mo > ed:
+        k1 = 0.424 * (1.0 - (rh / 100.0) ** 1.7) + 0.0694 * math.sqrt(wind) * (1.0 - (rh / 100.0) ** 8)
+        kd = k1 * 0.0579 * math.exp(0.0365 * temp)
+        m = ed + (mo - ed) * 10.0 ** (-kd)
+    elif mo < ew:
+        k1 = 0.424 * (1.0 - ((100.0 - rh) / 100.0) ** 1.7) + 0.0694 * math.sqrt(wind) * (1.0 - ((100.0 - rh) / 100.0) ** 8)
+        kw = k1 * 0.0579 * math.exp(0.0365 * temp)
+        m = ew - (ew - mo) * 10.0 ** (-kw)
+    else:
+        m = mo
+    return min(max(59.5 * (250.0 - m) / (147.27723 + m), 0.0), 101.0)
+
+
 def dmc(temp: float, rh: float, rain: float, dmc_prev: float, month: int, lat: float) -> float:
     """Duff Moisture Code."""
     rh = min(max(rh, 0.0), 100.0)

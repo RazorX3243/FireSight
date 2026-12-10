@@ -100,36 +100,46 @@ function normalizeSimulation(data, lat, lon, hours) {
   if (!Array.isArray(data.frames) || !data.rows || !data.cols) throw new Error("Неочікуваний формат /api/simulate");
   const cellLat = (data.north - data.south) / data.rows;
   const cellLon = (data.east - data.west) / data.cols;
-  const ignition = new Map(); // "row,col" → перша година, коли клітинка горить
   const frames = [...data.frames].sort((a, b) => a.hour - b.hour);
-  for (const frame of frames) {
-    for (const [r, c] of [...(frame.burning || []), ...(frame.burned || [])]) {
-      const key = `${r},${c}`;
-      if (!ignition.has(key)) ignition.set(key, frame.hour);
+  const center = (r, c) => [data.north - (r + 0.5) * cellLat, data.west + (c + 0.5) * cellLon];
+  let cells;
+  if (Array.isArray(data.arrival)) {
+    // Точний (дробовий) час приходу вогню в кожну клітинку: анімація плавніша, ніж по цілих годинах.
+    cells = [];
+    data.arrival.forEach((row, r) => row.forEach((t, c) => { if (t != null) cells.push([...center(r, c), t]); }));
+  } else {
+    const ignition = new Map(); // "row,col" → перша година, коли клітинка горить
+    for (const frame of frames) {
+      for (const [r, c] of [...(frame.burning || []), ...(frame.burned || [])]) {
+        const key = `${r},${c}`;
+        if (!ignition.has(key)) ignition.set(key, frame.hour);
+      }
     }
+    cells = [...ignition].map(([key, hour]) => { const [r, c] = key.split(",").map(Number); return [...center(r, c), hour]; });
   }
-  const cells = [...ignition].map(([key, hour]) => {
-    const [r, c] = key.split(",").map(Number);
-    return [data.north - (r + 0.5) * cellLat, data.west + (c + 0.5) * cellLon, hour];
-  });
   const wind = (data.wind || [])[0] || {};
   return {
     lat, lon,
     hours: frames.length ? frames[frames.length - 1].hour : hours,
-    cell_size_m: data.cell_m,
-    weather: { wind_speed: wind.speed, wind_direction: wind.direction },
+    cell_size_m: Math.round(data.cell_m),
+    weather: { wind_speed: wind.speed, wind_direction: wind.direction, humidity: wind.humidity, temperature: wind.temperature },
     cells,
+    // Рослинність під симуляцією (з NASA MODIS) і підсумок: що саме згоріло, га.
+    fuel: data.fuel || null,
+    summary: data.summary || null,
+    landcover_source: data.landcover_source || null,
     stub: false,
   };
 }
 
 // Головна функція: повертає симуляцію для точки (справжню або демо).
-async function fetchSimulation(lat, lon, hours) {
+// strict: якщо сервер каже «тут не горить» (400: вода, лід, скелі), показати це, а не демо.
+async function fetchSimulation(lat, lon, hours, { strict = false } = {}) {
   try {
     const data = await postJson("/api/simulate", { lat: +lat.toFixed(4), lon: +lon.toFixed(4), hours });
     return normalizeSimulation(data, lat, lon, hours);
   } catch (err) {
-    if (!SIM_USE_STUB_FALLBACK) throw err;
+    if (!SIM_USE_STUB_FALLBACK || (strict && err.status === 400)) throw err;
     return buildStubSimulation(lat, lon, hours);
   }
 }
