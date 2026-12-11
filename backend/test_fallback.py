@@ -46,6 +46,28 @@ class FallbackTest(unittest.TestCase):
         with self.assertRaises(HTTPException):
             asyncio.run(main.weather(lat=10.0, lon=10.0))
 
+    def test_busy_service_is_retried_and_explained(self):
+        calls = []
+        def handler(request):
+            calls.append(1)
+            if len(calls) < 3:
+                return main.httpx.Response(503, json={"reason": "The service is overloaded"})
+            return main.httpx.Response(200, json={"ok": True})
+        real_client, real_delays = main.httpx.AsyncClient, main.RETRY_DELAYS
+        main.httpx.AsyncClient = lambda **kw: real_client(transport=main.httpx.MockTransport(handler), **kw)
+        main.RETRY_DELAYS = (0, 0)
+        try:
+            self.assertEqual(asyncio.run(self.real_fetch("https://api.open-meteo.com/v1/forecast", {})), {"ok": True})
+            self.assertEqual(len(calls), 3)  # two 503s, then success
+            calls.clear()
+            handler_fails = lambda request: main.httpx.Response(503)
+            main.httpx.AsyncClient = lambda **kw: real_client(transport=main.httpx.MockTransport(handler_fails), **kw)
+            with self.assertRaises(HTTPException) as err:
+                asyncio.run(self.real_fetch("https://api.open-meteo.com/v1/forecast", {}))
+            self.assertIn("open-meteo.com зараз перевантажений (503)", err.exception.detail)
+        finally:
+            main.httpx.AsyncClient, main.RETRY_DELAYS = real_client, real_delays
+
     def test_stale_values_are_not_kept_forever(self):
         c = main.TTLCache()
         c.set("k", 1, ttl_seconds=10)

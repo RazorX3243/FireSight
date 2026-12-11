@@ -138,14 +138,36 @@ class TTLCache:
 cache = TTLCache()
 
 
+RETRY_DELAYS = (0.7, 2.0)  # seconds before the 2nd and 3rd try
+
+
+def _service_error(url: str, exc: Exception) -> str:
+    """A message a person can read (httpx timeouts have an empty text)."""
+    service = httpx.URL(url).host.replace("api.", "")
+    if isinstance(exc, httpx.HTTPStatusError):
+        code = exc.response.status_code
+        if code in (429, 503):
+            return f"{service} зараз перевантажений ({code}). Спробуйте за хвилину."
+        return f"{service} відповів помилкою {code}."
+    if isinstance(exc, httpx.TimeoutException):
+        return f"{service} не відповів вчасно. Спробуйте за хвилину."
+    return f"Немає зв'язку з {service} ({type(exc).__name__}). Спробуйте за хвилину."
+
+
 async def fetch_json(url: str, params: dict) -> dict | list:
-    try:
-        async with httpx.AsyncClient(timeout=HTTP_TIMEOUT, headers={"User-Agent": USER_AGENT}) as client:
-            response = await client.get(url, params=params)
-            response.raise_for_status()
-            return response.json()
-    except httpx.HTTPError as exc:
-        raise HTTPException(status_code=502, detail=f"Зовнішній сервіс недоступний: {exc}") from exc
+    """GET JSON; a busy or flaky service (429, 5xx, timeout, dropped connection) gets two more tries."""
+    async with httpx.AsyncClient(timeout=HTTP_TIMEOUT, headers={"User-Agent": USER_AGENT}) as client:
+        for attempt in range(len(RETRY_DELAYS) + 1):
+            try:
+                response = await client.get(url, params=params)
+                response.raise_for_status()
+                return response.json()
+            except httpx.HTTPError as exc:
+                permanent = (isinstance(exc, httpx.HTTPStatusError)
+                        and exc.response.status_code not in (429, 500, 502, 503, 504))
+                if permanent or attempt == len(RETRY_DELAYS):
+                    raise HTTPException(status_code=502, detail=_service_error(url, exc)) from exc
+                await asyncio.sleep(RETRY_DELAYS[attempt])
 
 
 @app.get("/api/health")
