@@ -1,12 +1,5 @@
-// Вибраний день прогнозу: 0 — сьогодні, 1…6 — наступні дні.
-//
-// Один спільний стан для всього застосунку: повзунок на карті, шар ризику і графік у панелі ризику.
-// Хто хоче знати про зміну дня — підписується:
-//   onForecastDayChange((day) => { ... });
-// Хто хоче змінити день — викликає setForecastDay(day).
-
-const FORECAST_DAYS = 7;            // сьогодні + 6 днів
-const FORECAST_PLAY_INTERVAL = 1200; // мс на один день під час «програти тиждень»
+const FORECAST_DAYS = 7;
+const FORECAST_PLAY_INTERVAL = 1200;
 
 let forecastDay = 0;
 const forecastListeners = [];
@@ -22,7 +15,6 @@ function setForecastDay(day) {
 
 function onForecastDayChange(listener) { forecastListeners.push(listener); }
 
-// Дата для дня прогнозу (за часом комп'ютера користувача).
 function forecastDate(day) {
   const date = new Date();
   date.setDate(date.getDate() + day);
@@ -32,7 +24,7 @@ function forecastDate(day) {
 function forecastShortLabel(day) {
   if (day === 0) return "Сьог.";
   const name = forecastDate(day).toLocaleDateString("uk-UA", { weekday: "short" });
-  return name.charAt(0).toUpperCase() + name.slice(1); // «пт» → «Пт», як на графіку в панелі
+  return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 function forecastLongLabel(day) {
@@ -40,12 +32,6 @@ function forecastLongLabel(day) {
   return day === 0 ? `Сьогодні, ${date}` : date.charAt(0).toUpperCase() + date.slice(1);
 }
 
-// ---------- повзунок на карті ----------
-
-// Повзунок показується разом із шаром ризику (його додає і прибирає risk-layer.js).
-// Йому потрібно знати, коли шар домалював новий день, щоб «програвання» не бігло попереду картинки:
-// для цього шар передає функцію whenReady(day) → Promise.
-// «Програти тиждень» — як кіно: у світлому кадрі біжить смужка рівно за час показу дня, шар перехресно згасає.
 let forecastPlaying = false;
 
 const ForecastControl = L.Control.extend({
@@ -55,8 +41,6 @@ const ForecastControl = L.Control.extend({
     const box = L.DomUtil.create("div", "forecast-control");
     box.setAttribute("role", "group");
     box.setAttribute("aria-label", "Прогноз ризику на 7 днів");
-    // Тиждень як кіноплівка: сім кадрів-днів, світлий кадр їде до вибраного дня.
-    // Якщо на карті обрано точку, під датою — зразок рівня ризику в ній на цей день.
     const ticks = Array.from({ length: FORECAST_DAYS }, (_, day) =>
       `<button type="button" class="fc-tick" data-day="${day}" aria-pressed="false" aria-label="${forecastLongLabel(day)}">
          <span class="fc-wd">${forecastShortLabel(day)}</span><span class="fc-num">${forecastDate(day).getDate()}</span><span class="fc-risk"></span>
@@ -107,7 +91,6 @@ const ForecastControl = L.Control.extend({
     if (window.fsForecastPaintRisk) window.fsForecastPaintRisk = null;
   },
 
-  // Рівень ризику в обраній точці на кожен день (з панелі ризику), інакше — нічого.
   paintRisk() {
     if (!this.tickButtons) return;
     const data = typeof riskData !== "undefined" ? riskData : null;
@@ -127,13 +110,11 @@ const ForecastControl = L.Control.extend({
       tick.setAttribute("aria-pressed", String(i === day));
       tick.classList.toggle("is-past", i < day);
     });
-    // Світлий кадр переїжджає на вибраний день (--ease-in-out); смужка в ньому — час показу дня під час програвання.
     this.frame.style.transform = `translateX(${day * 100}%)`;
     if (!this.playing) { this.fill.style.transition = "none"; this.fill.style.transform = "scaleX(0)"; }
     this.setLabel(day);
   },
 
-  // Підпис дня змінюється коротким зсувом: новий приходить знизу, старий іде вгору.
   setLabel(day) {
     const text = forecastLongLabel(day);
     const old = this.label.lastElementChild;
@@ -158,7 +139,6 @@ const ForecastControl = L.Control.extend({
     this.playButton.setAttribute("aria-label", label);
   },
 
-  // «Програти тиждень»: від поточного дня (або з сьогодні, якщо вже стоїмо на останньому) до кінця тижня.
   async play() {
     const run = (this.playRun || 0) + 1;
     this.playRun = run;
@@ -168,7 +148,6 @@ const ForecastControl = L.Control.extend({
 
     const whenReady = this.options.whenReady || (() => Promise.resolve());
     while (this.playRun === run) {
-      // Шкала біжить до наступного дня рівно за час показу (linear), як таймлайн у плеєрі.
       if (!FS.motion.reduced) {
         this.fill.style.transition = "none";
         this.fill.style.transform = "scaleX(0)";
@@ -176,7 +155,6 @@ const ForecastControl = L.Control.extend({
         this.fill.style.transition = `transform ${FORECAST_PLAY_INTERVAL}ms linear`;
         this.fill.style.transform = "scaleX(1)";
       }
-      // Чекаємо і паузу, і поки шар домалює поточний день, — що довше.
       await Promise.all([whenReady(forecastDay), new Promise((r) => setTimeout(r, FORECAST_PLAY_INTERVAL))]);
       if (this.playRun !== run) return;
       if (forecastDay >= FORECAST_DAYS - 1) break;
@@ -191,6 +169,6 @@ const ForecastControl = L.Control.extend({
     this.playing = forecastPlaying = false;
     if (!this.playButton) return;
     this.refreshPlay();
-    if (was) this.refresh(forecastDay); // шкала повертається точно на поточний день
+    if (was) this.refresh(forecastDay);
   },
 });

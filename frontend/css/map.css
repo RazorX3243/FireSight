@@ -1,8 +1,3 @@
-/* Карта: розкладка, бічна колонка (шторка на телефоні), погода, пожежі, легенда, пульт шарів, фільтри, пошук.
-   Власник — гілка A (yehor/design-map). Кольори, шрифти, тіні й криві — лише змінні з css/base.css.
-   Ідея «Бачити тепло»: усе на карті матове (поверхня + одна тінь), світиться лише вогонь. */
-
-/* ================= пошук у шапці ================= */
 .search { position: relative; display: flex; align-items: center; gap: var(--s-2); flex: 1; max-width: 440px; margin-left: auto; }
 .search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); display: grid; color: var(--on-ink-muted); pointer-events: none; }
 .search input {
@@ -35,7 +30,6 @@
 .search-results li[role="option"] .muted { display: block; font-size: var(--fs-xs); line-height: var(--lh-xs); }
 .search-results li[aria-selected="true"] .icon { color: var(--accent); }
 
-/* ================= розкладка ================= */
 .layout { position: relative; display: flex; height: calc(100dvh - var(--topbar-h)); }
 #map { flex: 1; position: relative; z-index: 0; background: var(--map-bg); }
 .sidebar {
@@ -46,11 +40,9 @@
 .sidebar .panel { flex: none; }
 .sheet-head { display: none; }
 
-/* поки точку не обрано, ризик і симуляція не стоять стіною тексту: замість них — одна підказка */
 body:not(.has-point) #risk-panel, body:not(.has-point) #sim-panel { display: none; }
 body:not(.has-point) #point-panel { padding-top: var(--s-6); }
 body:not(.has-point) #point-panel h2::before {
-  /* кутики прицілу — та сама мітка, що з'явиться на карті */
   content: ""; display: block; width: 28px; height: 28px; margin-bottom: var(--s-3);
   border: 1.5px solid var(--accent); border-radius: 2px;
   -webkit-mask: conic-gradient(#000 0 0) 0 0 / 9px 9px no-repeat, conic-gradient(#000 0 0) 100% 0 / 9px 9px no-repeat,
@@ -59,7 +51,6 @@ body:not(.has-point) #point-panel h2::before {
     conic-gradient(#000 0 0) 0 100% / 9px 9px no-repeat, conic-gradient(#000 0 0) 100% 100% / 9px 9px no-repeat;
 }
 
-/* ================= погода в точці ================= */
 .coords { color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs); margin-bottom: var(--s-4); font-variant-numeric: tabular-nums; }
 .wx { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s-4); margin-bottom: var(--s-5); }
 .wx-temp { min-width: 0; }
@@ -88,7 +79,6 @@ body:not(.has-point) #point-panel h2::before {
 .wind-arrow { display: inline-block; color: var(--accent); transition: transform var(--d-panel) var(--ease-in-out); }
 #point-panel .btn-quiet { margin-top: var(--s-2); }
 
-/* ================= активні пожежі ================= */
 .segmented {
   display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 2px; margin-bottom: var(--s-5);
   background: var(--sunk); border-radius: var(--r-pill);
@@ -115,7 +105,6 @@ body:not(.has-point) #point-panel h2::before {
 .class-bar { display: grid; grid-template-columns: 12px 88px minmax(0, 1fr) 56px; align-items: center; gap: var(--s-2); font-size: var(--fs-xs); line-height: var(--lh-xs); }
 .class-bar .class-name { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .class-bar .track { height: 6px; background: var(--sunk); border-radius: 3px; overflow: hidden; }
-/* смужка — колір класу з облямівкою, росте трансформом (не шириною) */
 .class-bar .fill {
   height: 100%; border-radius: 3px; transform: scaleX(0); transform-origin: left;
   background: var(--fire-1); box-shadow: inset 0 0 0 1px oklch(22% 0.04 30 / 0.35);
@@ -144,7 +133,6 @@ body:not(.has-point) #point-panel h2::before {
 }
 .strongest-btn:active { transform: scale(0.98); }
 
-/* галочки: свої, з межею ≥ 3:1 і чіткою позначкою */
 .check, .ff-group label { display: flex; align-items: center; gap: var(--s-2); min-height: 32px; font-size: var(--fs-sm); cursor: pointer; }
 .check input, .ff-group input[type="checkbox"] {
   appearance: none; -webkit-appearance: none; display: grid; place-items: center; flex: none;
@@ -164,13 +152,10 @@ body:not(.has-point) #point-panel h2::before {
 
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1.5px var(--fire-halo); }
 
-/* ================= шари на карті ================= */
-/* Без transition: полотна міняються місцями за один кадр, інакше точки на мить зникають. */
 .leaflet-zoom-anim .fires-canvas.leaflet-zoom-animated { transition: transform 0.25s cubic-bezier(0, 0, 0.25, 1), opacity 0.25s linear; }
 .fires-pulse, .wind-canvas { position: absolute; left: 0; top: 0; }
 .wind-canvas { mix-blend-mode: normal; }
 
-/* приціл вибраної точки: кутики кадру + точка; кільце-спалах у момент кліку */
 .pick-mark svg { width: 44px; height: 44px; overflow: visible; }
 .pick-corners { fill: none; stroke: var(--surface); stroke-width: 2; stroke-linecap: round; filter: drop-shadow(0 0 1.5px oklch(24% 0.05 320 / 0.9)); }
 .pick-dot { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
@@ -180,7 +165,6 @@ body:not(.has-point) #point-panel h2::before {
   pointer-events: none;
 }
 
-/* ================= легенда ================= */
 .fire-legend {
   width: 232px; padding: var(--s-3) var(--s-4);
   background: var(--surface); color: var(--text); border-radius: var(--r-md); box-shadow: var(--shadow-float);
@@ -202,7 +186,6 @@ body:not(.has-point) #point-panel h2::before {
 .fire-legend-hint { display: none; }
 .fire-legend [hidden] { display: none !important; }
 
-/* ================= вікно пожежі ================= */
 .fire-popup { min-width: 232px; }
 .fire-popup-title { display: flex; align-items: center; gap: var(--s-2); margin-bottom: var(--s-3); font: 600 var(--fs-lg)/1.2 var(--font-display); font-variation-settings: "FLAR" 60; }
 .fire-popup-title .fire-dot { width: 12px; height: 12px; }
@@ -211,11 +194,9 @@ body:not(.has-point) #point-panel h2::before {
 .fire-popup td:first-child { padding-right: var(--s-3); color: var(--muted); white-space: nowrap; }
 .fire-popup td.fire-popup-note { max-width: 260px; padding-top: var(--s-2); color: var(--muted); font-size: var(--fs-xs); white-space: normal; }
 .fire-popup td.fire-popup-section { padding-top: var(--s-3); color: var(--text); font-weight: 600; }
-/* поява вікна: проступає знизу вгору від точки, коротко */
 .leaflet-popup.fire-popup-wrap { animation: popup-in var(--d-base) var(--ease-out); transform-origin: bottom center; }
 @keyframes popup-in { from { opacity: 0; translate: 0 6px; scale: 0.97; } }
 
-/* ================= пульт карти: шари, підкладка, фільтри ================= */
 .leaflet-control-zoom a { display: grid !important; place-items: center; }
 .leaflet-control-zoom .icon { width: 18px; height: 18px; }
 
@@ -288,7 +269,6 @@ body:not(.has-point) #point-panel h2::before {
 .ff-reset { padding: 0; border: 0; background: none; color: var(--accent); font: 600 var(--fs-xs) var(--font-body); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .check[hidden], [hidden].dock-pop, .fire-filters-count[hidden] { display: none !important; }
 
-/* координати під курсором — тихий підпис, як на знімку */
 .coords-readout {
   min-width: 220px; padding: 2px var(--s-2); border-radius: var(--r-sm);
   background: oklch(97.8% 0.009 335 / 0.85); color: var(--text);
@@ -296,7 +276,6 @@ body:not(.has-point) #point-panel h2::before {
 }
 .coords-readout:empty { visibility: hidden; }
 
-/* ================= телефон: карта на весь екран, колонка — шторка знизу ================= */
 @media (max-width: 800px) {
   .search { order: 3; display: none; }
   body[data-page="map"] .search {
@@ -337,7 +316,6 @@ body:not(.has-point) #point-panel h2::before {
     font: 600 var(--fs-lg)/1.2 var(--font-display); font-variation-settings: "FLAR" 40; text-align: left; cursor: pointer;
   }
   .sidebar.is-sheet .panel { padding: var(--s-4) var(--s-5) var(--s-5); }
-  /* у «виглядає» видно ручку й підказку; поки точки нема, перша панель — пожежі */
   body:not(.has-point) .sidebar.is-sheet #point-panel { display: none; }
   body.has-point .sidebar.is-sheet #fires-panel { order: 10; }
 
@@ -346,7 +324,6 @@ body:not(.has-point) #point-panel h2::before {
   .fire-legend-points, .fl-wind, .fire-legend-source { display: none !important; }
   .fl-body { margin-top: var(--s-2); }
 
-  /* на телефоні зум — щипком, тож кнопки +/− ховаємо: пульт займає всю ширину */
   #map .leaflet-control-zoom { display: none; }
   #map .leaflet-top.leaflet-right { z-index: 1001; left: 0; }
   #map .leaflet-top.leaflet-right .leaflet-control { margin-left: var(--s-3); }
@@ -367,10 +344,8 @@ body:not(.has-point) #point-panel h2::before {
   .class-bar .fill { transition: none; }
   .leaflet-popup.fire-popup-wrap { animation: none; }
 }
-/* перемикач підкладки на картах сторінок — як шари на головній */
 .page-base .dock-chip { padding: 0 var(--s-3); }
 
-/* ================= українські назви міст (js/labels-uk.js) ================= */
 .place-label::before { content: ""; position: absolute; left: -2px; top: -2px; width: 4px; height: 4px; border-radius: 50%; background: var(--on-ink); box-shadow: 0 0 0 1px var(--fire-halo); }
 .place-label span {
   position: absolute; left: 7px; top: -0.65em; color: var(--on-ink); white-space: nowrap;
@@ -381,6 +356,5 @@ body:not(.has-point) #point-panel h2::before {
 .place-label.is-dark::before { background: var(--text); box-shadow: 0 0 0 1px var(--surface); }
 .place-label.is-dark span { color: var(--text); text-shadow: 0 0 2px var(--surface), 0 0 3px var(--surface), 0 1px 3px var(--surface); }
 
-/* вікно під точкою (popupPlacement у js/weather.js) */
 .leaflet-popup.is-below { translate: 0 calc(100% + 36px); }
 .leaflet-popup.is-below .leaflet-popup-tip-container { display: none; }

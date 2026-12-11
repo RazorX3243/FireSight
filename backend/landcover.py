@@ -1,44 +1,18 @@
-"""Land cover (what grows where) and the fuel it means for a fire.
-
-Source: NASA MODIS MCD12Q1, IGBP classification (17 classes). Two resolutions:
-  * global 0.1° (~11 km) map shipped in backend/data/landcover_01deg.bin.gz
-    (built once by tools/build_landcover.py): instant lookups anywhere on Earth,
-    used for the risk grid and the risk at a point;
-  * 463 m MODIS pixels around one place from the ORNL MODIS Web Service
-    (https://modis.ornl.gov/data/modis_webservice.html, free, no key), fetched
-    on demand for the fire-spread simulation.
-
-Every IGBP class maps to a fuel type. Spread rates follow the Canadian Forest Fire
-Behavior Prediction (FBP) System (Forestry Canada 1992, ST-X-3; Wotton et al. 2009):
-    ROS = a * (1 - exp(-b * ISI)) ** c      [m/min]
-with a, b, c per fuel type, plus the buildup effect (BUI) for forest fuels.
-At ISI = 10 this gives roughly: grass ~18, chaparral/shrub ~13, conifer ~13,
-mixed ~8, deciduous ~2.5 m/min; water, ice and bare rock do not burn.
-"""
-
 import gzip
 import math
 from pathlib import Path
 
 DATA_PATH = Path(__file__).resolve().parent / "data" / "landcover_01deg.bin.gz"
-GLOBAL_STEP = 10                      # cells per degree in the global map
+GLOBAL_STEP = 10
 GLOBAL_ROWS, GLOBAL_COLS = 180 * GLOBAL_STEP, 360 * GLOBAL_STEP
 
-# MODIS sinusoidal projection (used by the ORNL service).
 MODIS_EARTH_RADIUS = 6371007.181
 
-# ---------------------------------------------------------------------------
-# Fuel types
-# ---------------------------------------------------------------------------
-# ros: FBP parameters (a, b, c) of the base fuel and a multiplier for how much of
-#      the ground is actually covered by it; q, bui0: FBP buildup effect (None = no BUI effect);
-# grass: grass-like (uses the grass length-to-breadth ratio and the curing factor);
-# risk: how much this land cover scales the weather-only fire danger (0 = cannot burn).
-_C2 = (110.0, 0.0282, 1.5)    # boreal spruce
-_D1 = (30.0, 0.0232, 1.6)     # leafless aspen / deciduous
-_S1 = (75.0, 0.0297, 1.3)     # slash, used for dense shrub (chaparral, maquis)
-_O1A = (190.0, 0.0310, 1.4)   # matted grass
-_O1B = (250.0, 0.0350, 1.7)   # standing grass
+_C2 = (110.0, 0.0282, 1.5)
+_D1 = (30.0, 0.0232, 1.6)
+_S1 = (75.0, 0.0297, 1.3)
+_O1A = (190.0, 0.0310, 1.4)
+_O1B = (250.0, 0.0350, 1.7)
 
 FUELS = {
     "conifer":     {"label": "Хвойний ліс",          "ros": [(_C2, 1.0)],              "q": 0.7, "bui0": 64,  "grass": False, "risk": 1.0},
@@ -58,10 +32,9 @@ FUELS = {
     "snow":        {"label": "Сніг, лід",             "ros": [],                        "q": None, "bui0": None, "grass": True, "risk": 0.0},
     "water":       {"label": "Вода",                  "ros": [],                        "q": None, "bui0": None, "grass": True, "risk": 0.0},
 }
-FUEL_KEYS = list(FUELS)                       # stable order: index = fuel id in API grids
+FUEL_KEYS = list(FUELS)
 FUEL_ID = {key: i for i, key in enumerate(FUEL_KEYS)}
 
-# IGBP class -> (Ukrainian class name, fuel type)
 IGBP = {
     0:  ("Вода", "water"),
     1:  ("Вічнозелений хвойний ліс", "conifer"),
@@ -83,15 +56,12 @@ IGBP = {
     17: ("Вода", "water"),
 }
 
-GRASS_CURING = 80.0  # % of dead grass; unknown per place, 80 is a typical fire-season value
+GRASS_CURING = 80.0
 
 
 def fuel_of_class(code: int, lat: float = 0.0) -> str:
-    # In the boreal zone "woody savanna" is open larch/pine taiga, which burns like a conifer forest.
     if code == 8 and abs(lat) >= 50.0:
         return "conifer"
-    # Evergreen broadleaf outside the tropics is not rainforest but dry eucalypt (Australia) or
-    # evergreen oak (Mediterranean): oily leaves and bark, among the fastest forest fires on Earth.
     if code == 2 and abs(lat) >= 23.5:
         return "sclerophyll"
     return IGBP.get(code, IGBP[0])[1]
@@ -103,10 +73,6 @@ def describe_class(code: int, lat: float = 0.0) -> dict:
     return {"class": code, "name": name, "fuel": fuel, "fuel_label": FUELS[fuel]["label"],
             "factor": FUELS[fuel]["risk"]}
 
-
-# ---------------------------------------------------------------------------
-# Global 0.1° map
-# ---------------------------------------------------------------------------
 
 _global: bytes | None = None
 
@@ -120,7 +86,6 @@ def _global_map() -> bytes:
 
 
 def class_at(lat: float, lon: float) -> int:
-    """IGBP class of the 0.1° cell containing the point (0 or 17 = water)."""
     row = min(max(int((90.0 - lat) * GLOBAL_STEP), 0), GLOBAL_ROWS - 1)
     col = int((lon + 180.0) * GLOBAL_STEP) % GLOBAL_COLS
     return _global_map()[row * GLOBAL_COLS + col]
@@ -131,10 +96,6 @@ def is_water(code: int) -> bool:
 
 
 def area_factor(south: float, west: float, north: float, east: float, samples: int) -> tuple[float | None, int | None]:
-    """Mean fire-danger factor over the land in a box, and its most common class.
-
-    Samples a samples × samples lattice; returns (None, None) if everything is water.
-    """
     total, land = 0.0, 0
     counts: dict[int, int] = {}
     for i in range(samples):
@@ -153,11 +114,6 @@ def area_factor(south: float, west: float, north: float, east: float, samples: i
 
 
 def point_landcover(lat: float, lon: float) -> dict:
-    """Land cover at a point and the danger factor of its surroundings (~30 km box).
-
-    The factor is a neighbourhood average: a fire nearby matters even if the exact
-    point is a road or a village.
-    """
     half = 0.15
     factor, common = area_factor(lat - half, lon - half, lat + half, lon + half, 7)
     code = class_at(lat, lon)
@@ -169,20 +125,11 @@ def point_landcover(lat: float, lon: float) -> dict:
     return info
 
 
-# ---------------------------------------------------------------------------
-# Applying land cover to the weather-only risk
-# ---------------------------------------------------------------------------
-
 def adjust_index(weather_index: int, factor: float) -> int:
     return max(0, min(100, round(weather_index * factor)))
 
 
-# ---------------------------------------------------------------------------
-# 463 m MODIS pixels from ORNL (for the simulation)
-# ---------------------------------------------------------------------------
-
 class ModisPatch:
-    """A block of MODIS sinusoidal pixels as returned by the ORNL subset API."""
 
     def __init__(self, data: dict) -> None:
         self.xll = float(data["xllcorner"])
@@ -190,7 +137,7 @@ class ModisPatch:
         self.cell = float(data["cellsize"])
         self.rows = int(data["nrows"])
         self.cols = int(data["ncols"])
-        self.values = data["subset"][0]["data"]  # row 0 = north
+        self.values = data["subset"][0]["data"]
         self.date = data["subset"][0].get("calendar_date", "")
 
     def class_at(self, lat: float, lon: float) -> int | None:
@@ -201,25 +148,17 @@ class ModisPatch:
         row = self.rows - 1 - int((y - self.yll) / self.cell)
         if 0 <= row < self.rows and 0 <= col < self.cols:
             value = self.values[row * self.cols + col]
-            return value if 0 <= value <= 17 else None  # 255 = unclassified
+            return value if 0 <= value <= 17 else None
         return None
 
-
-# ---------------------------------------------------------------------------
-# 10 m Esri / Impact Observatory land cover (Sentinel-2) on top of MODIS
-# ---------------------------------------------------------------------------
-# MODIS knows WHAT forest it is (conifer, deciduous...) but sees only 463 m pixels.
-# The Esri 10 m map knows exactly WHERE the water, fields, buildings and trees are,
-# but has a single "trees" class. Together: the 10 m map draws the borders, MODIS names the forest.
-# Service: Esri Living Atlas "Sentinel-2 10m Land Use/Land Cover", public, no key.
 
 ESRI_URL = "https://ic.imagery1.arcgis.com/arcgis/rest/services/Sentinel2_10m_LandCover/ImageServer/exportImage"
 ESRI_CLASSES = {1: "water", 2: "trees", 4: "flooded_vegetation", 5: "crops", 7: "built",
                 8: "bare", 9: "snow", 10: "clouds", 11: "rangeland"}
-ESRI_NOT_BURNING = {1, 8, 9}        # water, bare ground, snow/ice
-ESRI_UNKNOWN = {0, 10}              # no data, clouds -> trust MODIS
-ESRI_SAMPLES = 4                    # samples per simulation cell along each side
-ESRI_MAX_PX = 4000                  # service limit
+ESRI_NOT_BURNING = {1, 8, 9}
+ESRI_UNKNOWN = {0, 10}
+ESRI_SAMPLES = 4
+ESRI_MAX_PX = 4000
 
 _FOREST = {"conifer", "rainforest", "sclerophyll", "deciduous", "mixed"}
 _WOODY = _FOREST | {"shrub", "savanna", "open_shrub"}
@@ -227,7 +166,6 @@ _OPEN = {"grass", "savanna", "shrub", "open_shrub"}
 
 
 def combine_fuel(modis_code: int, esri_class: int, lat: float) -> str:
-    """Fuel type of a cell from its MODIS class (forest type) and its 10 m Esri class (what is there)."""
     modis = fuel_of_class(modis_code, lat)
     if esri_class in ESRI_UNKNOWN:
         return modis
@@ -243,20 +181,16 @@ def combine_fuel(modis_code: int, esri_class: int, lat: float) -> str:
         return "cropland"
     if esri_class == 4:
         return "wetland"
-    if esri_class == 2:   # trees: MODIS says which ones
+    if esri_class == 2:
         if modis in _WOODY:
             return modis
         return "conifer" if abs(lat) >= 50.0 else "mixed"
-    if esri_class == 11:  # rangeland: grass or shrubs, MODIS says which
+    if esri_class == 11:
         return modis if modis in _OPEN else "grass"
     return modis
 
 
 def decode_png(data: bytes) -> tuple[int, int, int, bytes]:
-    """Minimal PNG reader: 8-bit greyscale (Esri land cover) or RGB (elevation tiles).
-
-    Returns (width, height, channels, pixel bytes row by row). Standard library only.
-    """
     import struct
     import zlib
 
@@ -284,16 +218,16 @@ def decode_png(data: bytes) -> tuple[int, int, int, bytes]:
         start = y * (stride + 1)
         ftype = raw[start]
         line = bytearray(raw[start + 1:start + 1 + stride])
-        if ftype == 1:      # Sub
+        if ftype == 1:
             for x in range(bpp, stride):
                 line[x] = (line[x] + line[x - bpp]) & 0xFF
-        elif ftype == 2:    # Up
+        elif ftype == 2:
             line = bytearray((a + b) & 0xFF for a, b in zip(line, prev))
-        elif ftype == 3:    # Average
+        elif ftype == 3:
             for x in range(stride):
                 left = line[x - bpp] if x >= bpp else 0
                 line[x] = (line[x] + ((left + prev[x]) >> 1)) & 0xFF
-        elif ftype == 4:    # Paeth
+        elif ftype == 4:
             for x in range(stride):
                 a = line[x - bpp] if x >= bpp else 0
                 b = prev[x]
@@ -308,7 +242,6 @@ def decode_png(data: bytes) -> tuple[int, int, int, bytes]:
 
 
 def decode_png_gray(data: bytes) -> tuple[int, int, bytes]:
-    """8-bit greyscale PNG (what the Esri land cover service returns)."""
     width, height, channels, pixels = decode_png(data)
     if channels != 1:
         raise ValueError("expected a greyscale PNG")
@@ -317,11 +250,6 @@ def decode_png_gray(data: bytes) -> tuple[int, int, bytes]:
 
 def esri_cells(south: float, west: float, north: float, east: float, rows: int, cols: int,
                year: int, timeout: float = 20.0) -> list[tuple[int, float]] | None:
-    """For every cell of a rows × cols lat/lon grid (row 0 = north): (most common 10 m class,
-    share of the cell that can burn). None if the service is unavailable.
-
-    Synchronous on purpose: it runs inside the simulation thread.
-    """
     import json as _json
     from datetime import datetime, timezone
 
@@ -366,10 +294,6 @@ def esri_cells(south: float, west: float, north: float, east: float, rows: int, 
     return cells if known_total else None
 
 
-# ---------------------------------------------------------------------------
-# Rate of spread (FBP)
-# ---------------------------------------------------------------------------
-
 def _curing_factor(curing: float) -> float:
     if curing < 58.8:
         return 0.005 * (math.exp(0.061 * curing) - 1.0)
@@ -380,7 +304,6 @@ _CURING = _curing_factor(GRASS_CURING)
 
 
 def head_ros(fuel: str, isi_value: float, bui_value: float) -> float:
-    """Head-fire rate of spread, m/min, for a fuel type at given ISI and BUI."""
     spec = FUELS[fuel]
     ros = 0.0
     for (a, b, c), share in spec["ros"]:
@@ -388,14 +311,11 @@ def head_ros(fuel: str, isi_value: float, bui_value: float) -> float:
     if spec["grass"]:
         ros *= _CURING
     elif spec["q"] is not None:
-        # Buildup effect (FBP eq. 54): dry deep fuel makes forest fires faster, and with
-        # no dry fuel at all (BUI near 0, e.g. after weeks of rain or in winter) they barely spread.
         ros *= math.exp(50.0 * math.log(spec["q"]) * (1.0 / max(bui_value, 1.0) - 1.0 / spec["bui0"]))
     return ros
 
 
 def length_to_breadth(fuel: str, wind_kmh: float) -> float:
-    """How elongated the fire ellipse gets with wind (FBP eqs. 79-81)."""
     if FUELS[fuel]["grass"]:
         return 1.1 * wind_kmh ** 0.464 if wind_kmh >= 1.0 else 1.0
     return 1.0 + 8.729 * (1.0 - math.exp(-0.030 * wind_kmh)) ** 2.155

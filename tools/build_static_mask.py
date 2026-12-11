@@ -1,20 +1,3 @@
-"""Маска постійних джерел тепла (заводи, газові факели, металургія) з річного архіву NASA FIRMS.
-
-Супутник бачить будь-яке гаряче місце, не лише пожежі. Завод чи газовий факел світиться
-майже щодня цілий рік, а справжня пожежа на одному місці горить кілька днів. Тому:
-  1. ділимо світ на клітинки 0,01° (~1 км);
-  2. для кожної клітинки рахуємо, у скільки РІЗНИХ днів року там були точки
-     і в скількох різних місяцях;
-  3. клітинка «постійна», якщо точки були >= MIN_DAYS днів і >= MIN_MONTHS місяців,
-     або NASA сама позначила їх type=2 («інше статичне джерело на суші») >= MIN_TYPE2_DAYS днів.
-
-Ключ FIRMS не потрібен: річні архіви по країнах NASA віддає відкрито.
-Запуск (з папки проєкту, займає кілька хвилин і ~1 ГБ трафіку):
-    backend\\.venv\\Scripts\\python.exe tools\\build_static_mask.py
-Результат: frontend/data/static-sources.json (його читає frontend/js/static-sources.js).
-Тільки стандартна бібліотека Python, нових залежностей немає.
-"""
-
 import argparse
 import csv
 import io
@@ -27,17 +10,16 @@ from collections import defaultdict
 from datetime import date
 
 ARCHIVE_URL = "https://firms.modaps.eosdis.nasa.gov/data/country/zips/{name}_{year}_all_countries.zip"
-STEP = 100            # клітинок на градус (0,01°)
-MIN_DAYS = 30         # різних днів за рік
-MIN_MONTHS = 6        # різних місяців (щоб сезон спалювання полів чи довга пожежа не стали «заводом»)
-MIN_TYPE2_DAYS = 3    # днів, коли NASA сама позначила точку як статичне джерело
+STEP = 100
+MIN_DAYS = 30
+MIN_MONTHS = 6
+MIN_TYPE2_DAYS = 3
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_PATH = os.path.join(ROOT, "frontend", "data", "static-sources.json")
 
 
 def cell_key(lat_i: int, lon_i: int) -> int:
-    """Одне ціле число на клітинку (так само рахує frontend/js/static-sources.js)."""
     return (lat_i + 90 * STEP) * (360 * STEP + 1) + (lon_i + 180 * STEP)
 
 
@@ -116,7 +98,6 @@ def main() -> None:
     by_type2 = sum(1 for k in cells if type2.get(k, 0).bit_count() >= args.min_type2_days)
     print(f"Рядків {rows}, клітинок з вогнем {len(days)}, постійних джерел {len(cells)} (з них type=2: {by_type2})")
 
-    # Відсортовані ключі як різниці між сусідами — так JSON у кілька разів менший.
     deltas, prev = [], 0
     for k in cells:
         deltas.append(k - prev)

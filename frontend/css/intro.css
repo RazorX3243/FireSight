@@ -1,7 +1,3 @@
-/* Вступ: 3D-Земля з реальними пожежами, політ до України, перехід у карту.
-   Власник — гілка E (yehor/design-intro). Логіка — js/intro.js, сцена — js/intro-globe.js.
-   Фон — папір сайту (--bg), Земля — темний знімок на ньому: світиться лише вогонь. */
-
 .intro {
   position: fixed; inset: 0; z-index: 3000;
   background: var(--bg);
@@ -12,14 +8,11 @@
 }
 html.intro-on, html.intro-on body { overflow: hidden; }
 
-/* сцена на весь екран; до готовності не видно (скан проявляє її, коли сцена готова) */
 .intro-stage { position: absolute; inset: 0; opacity: 0; }
 .intro.is-ready .intro-stage { opacity: 1; }
 .intro-stage .stage-canvas { display: block; width: 100%; height: 100%; }
-/* лінія сканера при появі глобуса — на всю ширину, як смуга знімка */
 .intro-stage.is-scanning::after { height: 1px; }
 
-/* поки сцена вантажиться — тиха лінія сканера в центрі (не спінер) */
 .intro::before {
   content: ""; position: absolute; left: 50%; top: 50%; width: min(240px, 40vw); height: 1px;
   translate: -50% 0;
@@ -35,7 +28,6 @@ html.intro-on, html.intro-on body { overflow: hidden; }
 .intro.is-ready::before, .intro.is-ready::after { content: none; }
 @keyframes intro-wait { from { transform: translateX(-60%) scaleX(0.3); } to { transform: translateX(60%) scaleX(0.3); } }
 
-/* логотип — та сама піксельна марка, що в шапці */
 .intro-brand {
   position: absolute; top: var(--s-5); left: var(--gutter);
   display: flex; align-items: center; gap: var(--s-2);
@@ -46,7 +38,6 @@ html.intro-on, html.intro-on body { overflow: hidden; }
 .intro-brand rect { fill: var(--line); }
 .intro-brand .px-hot { fill: var(--fire-2); }
 
-/* ---------- текст: одне справжнє число ---------- */
 .intro-copy {
   position: absolute;
   left: var(--gutter);
@@ -72,7 +63,6 @@ html.intro-on, html.intro-on body { overflow: hidden; }
 }
 .intro-num.has-value + .intro-caption { color: var(--text); }
 
-/* поява: підйом на 12 px і прозорість; зникнення — швидше, холоне з розмиттям */
 .intro-copy.is-in {
   opacity: 1;
   animation: intro-rise 700ms var(--ease-out) backwards;
@@ -83,7 +73,6 @@ html.intro-on, html.intro-on body { overflow: hidden; }
 }
 @keyframes intro-rise { from { opacity: 0; transform: translateY(12px); } }
 
-/* ---------- приціл на Україні ---------- */
 .intro-target {
   position: absolute; left: 0; top: 0;
   width: 56px; height: 56px; margin: -28px 0 0 -28px;
@@ -96,7 +85,6 @@ html.intro-on, html.intro-on body { overflow: hidden; }
 .intro-target::before, .intro-target::after {
   content: ""; position: absolute; background: var(--accent-on-ink);
 }
-/* чотири риски прицілу: горизонтальна й вертикальна пари, обрізані в центрі */
 .intro-target::before { left: -10px; right: -10px; top: 50%; height: 1px; clip-path: polygon(0 0, 12px 0, 12px 100%, 0 100%, 0 0, 100% 0, 100% 100%, calc(100% - 12px) 100%, calc(100% - 12px) 0); }
 .intro-target::after { top: -10px; bottom: -10px; left: 50%; width: 1px; clip-path: polygon(0 0, 100% 0, 100% 12px, 0 12px, 0 0, 0 100%, 100% 100%, 100% calc(100% - 12px), 0 calc(100% - 12px)); }
 .intro-target-label {
@@ -108,7 +96,6 @@ html.intro-on, html.intro-on body { overflow: hidden; }
   white-space: nowrap;
 }
 
-/* ---------- «Пропустити»: плаває над сценою, читається і на папері, і на темній площині ---------- */
 .intro-skip {
   position: absolute; right: var(--gutter); bottom: var(--s-6);
   display: inline-flex; align-items: center; gap: var(--s-2);
@@ -132,16 +119,13 @@ html.intro-on, html.intro-on body { overflow: hidden; }
 @media (pointer: coarse) { .intro-skip { min-height: 44px; } .intro-skip kbd { display: none; } .intro-skip { padding: 0 var(--s-5); } }
 @keyframes intro-fade { from { opacity: 0; } }
 
-/* лінія, що веде скан-відкриття карти (поза завісою, бо її обрізає clip-path) */
 .intro-scanline {
   position: fixed; left: 0; right: 0; top: 0; height: 1px; z-index: 3001;
   background: var(--accent); box-shadow: 0 0 0 0.5px var(--accent-soft), 0 0 12px var(--accent-soft);
   opacity: 0; pointer-events: none;
 }
 
-/* ---------- телефон: глобус угорі, текст унизу ---------- */
 @media (max-width: 799px) {
-  /* На вузькому екрані глобус під час спуску накриває текст: кладемо його на матову табличку фону. */
   .intro-copy {
     max-width: none; right: var(--gutter); bottom: calc(var(--s-6) + 56px);
     padding: var(--s-4) var(--s-5); background: var(--bg); border-radius: var(--r-md);

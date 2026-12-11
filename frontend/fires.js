@@ -1,9 +1,3 @@
-// THERMA — active fires layer (NASA FIRMS).
-//
-// Tens of thousands of points are too many for ordinary Leaflet markers, so this layer
-// draws every fire itself on one <canvas>. Coordinates are projected to Web Mercator
-// once when data arrives; each redraw only multiplies by the zoom scale.
-
 const FRP_CLASSES = [
   { max: 5, color: "#ffd23f", label: "до 5 МВт · слабка" },
   { max: 20, color: "#ff9f1c", label: "5–20 МВт" },
@@ -19,7 +13,6 @@ function frpClass(frp) {
   return FRP_CLASSES.length - 1;
 }
 
-// Point size grows as you zoom in.
 function fireRadius(zoom) {
   if (zoom < 4) return 1.2;
   if (zoom < 6) return 2;
@@ -27,13 +20,10 @@ function fireRadius(zoom) {
   return 5;
 }
 
-// ---------- heatmap ----------
-// Zoomed out, single points merge into blobs, so we show fire *density* instead.
-const HEAT_MAX_ZOOM = 5;   // heatmap up to this zoom, individual points from the next one
-const HEAT_CELL = 4;       // screen px per density-grid cell
-const HEAT_RADIUS = 10;    // screen px of the soft blob drawn for each cell
+const HEAT_MAX_ZOOM = 5;
+const HEAT_CELL = 4;
+const HEAT_RADIUS = 10;
 
-// Blurred white dot, drawn once and reused for every grid cell.
 const heatSprites = {};
 function getHeatSprite(radius) {
   if (heatSprites[radius]) return heatSprites[radius];
@@ -48,7 +38,6 @@ function getHeatSprite(radius) {
   return (heatSprites[radius] = canvas);
 }
 
-// 256 colours: density 0..255 -> colour (same palette as the point classes).
 let heatPalette = null;
 function getHeatPalette() {
   if (heatPalette) return heatPalette;
@@ -66,7 +55,6 @@ function getHeatPalette() {
   return (heatPalette = ctx.getImageData(0, 0, 256, 1).data);
 }
 
-// lon/lat -> Web Mercator pixels at zoom 0 (world = 256 x 256 px).
 function projectX(lon) { return ((lon + 180) / 360) * 256; }
 function projectY(lat) {
   const sin = Math.sin((lat * Math.PI) / 180);
@@ -80,20 +68,17 @@ const FireLayer = L.Layer.extend({
     this._field = {};
   },
 
-  // data = response of /api/fires
   setData(data) {
     this._field = Object.fromEntries(data.fields.map((name, i) => [name, i]));
     const frpIndex = this._field.frp;
 
-    // Weak fires first, strong ones last, so strong fires are drawn on top.
-    // Sorting also makes each colour class one continuous block (fewer canvas colour switches).
     const rows = data.fires.slice().sort((a, b) => a[frpIndex] - b[frpIndex]);
 
     const n = rows.length;
     this._x = new Float64Array(n);
     this._y = new Float64Array(n);
     this._cls = new Uint8Array(n);
-    this._weight = new Float32Array(n); // heatmap weight: stronger fires count more, but not linearly
+    this._weight = new Float32Array(n);
     for (let i = 0; i < n; i++) {
       const row = rows[i];
       this._x[i] = projectX(row[this._field.lon]);
@@ -106,7 +91,6 @@ const FireLayer = L.Layer.extend({
     this._redraw();
   },
 
-  // Fire as an object: {lat, lon, frp, confidence, time, day}
   getFire(index) {
     const row = this._rows[index];
     return Object.fromEntries(Object.entries(this._field).map(([name, i]) => [name, row[i]]));
@@ -115,10 +99,10 @@ const FireLayer = L.Layer.extend({
   onAdd(map) {
     this._map = map;
     if (!map.getPane("fires")) {
-      map.createPane("fires").style.zIndex = 450; // above tiles, below the selected-point marker
+      map.createPane("fires").style.zIndex = 450;
     }
     this._canvas = L.DomUtil.create("canvas", "fires-canvas", map.getPane("fires"));
-    this._canvas.style.pointerEvents = "none"; // clicks go to the map; we hit-test ourselves
+    this._canvas.style.pointerEvents = "none";
     this._redraw();
   },
 
@@ -133,20 +117,16 @@ const FireLayer = L.Layer.extend({
       move: this._scheduleRedraw,
       moveend: this._redraw,
       resize: this._redraw,
-      // The canvas is not scaled during the zoom animation, so hide it until the zoom ends.
       zoomstart: () => { if (this._canvas) this._canvas.style.visibility = "hidden"; },
       zoomend: () => { if (this._canvas) this._canvas.style.visibility = ""; this._redraw(); },
     };
   },
 
   _scheduleRedraw() {
-    // The heatmap takes 20–60 ms, too slow for every frame of a drag. The canvas moves
-    // together with the map anyway, so the heatmap is redrawn only on "moveend".
     if (this._frame || this.getMode() === "heat") return;
     this._frame = requestAnimationFrame(() => { this._frame = null; this._redraw(); });
   },
 
-  // Offset and scale that turn zoom-0 Mercator pixels into screen (container) pixels.
   _view() {
     const map = this._map;
     const topLeft = map.containerPointToLayerPoint([0, 0]);
@@ -165,7 +145,7 @@ const FireLayer = L.Layer.extend({
     if (!map || !canvas) return;
 
     const size = map.getSize();
-    if (!size.x || !size.y) return; // map is hidden (e.g. background tab): nothing to draw
+    if (!size.x || !size.y) return;
     const dpr = window.devicePixelRatio || 1;
     canvas.width = size.x * dpr;
     canvas.height = size.y * dpr;
@@ -192,7 +172,7 @@ const FireLayer = L.Layer.extend({
     }
 
     const r = fireRadius(map.getZoom());
-    const useRect = r < 2.5; // tiny squares are much faster than circles and look the same
+    const useRect = r < 2.5;
     ctx.globalAlpha = 0.85;
 
     let currentClass = -1;
@@ -200,7 +180,7 @@ const FireLayer = L.Layer.extend({
     for (let i = 0; i < this._count; i++) {
       const px = this._x[i] * scale - offsetX;
       const py = this._y[i] * scale - offsetY;
-      if (px < -r || py < -r || px > size.x + r || py > size.y + r) continue; // off screen
+      if (px < -r || py < -r || px > size.x + r || py > size.y + r) continue;
 
       if (this._cls[i] !== currentClass) {
         if (currentClass !== -1) ctx.fill();
@@ -218,8 +198,6 @@ const FireLayer = L.Layer.extend({
     if (currentClass !== -1) ctx.fill();
   },
 
-  // Statistics for the visible part of the map:
-  // { count, byClass: [weak, ..., very strong], strongest: index or -1 }
   statsInView() {
     const stats = { count: 0, byClass: FRP_CLASSES.map(() => 0), strongest: -1 };
     if (!this._map || !this._count) return stats;
@@ -235,20 +213,16 @@ const FireLayer = L.Layer.extend({
       if (x < minX || x > maxX || y < minY || y > maxY) continue;
       stats.count++;
       stats.byClass[this._cls[i]]++;
-      stats.strongest = i; // rows are sorted by power, so the last match is the strongest
+      stats.strongest = i;
     }
     return stats;
   },
 
-  // "heat" when zoomed out, "points" when zoomed in.
   getMode() {
     return this._map && this._map.getZoom() <= HEAT_MAX_ZOOM ? "heat" : "points";
   },
 
-  // Heatmap in three steps: 1) sum fire weights into a coarse grid,
-  // 2) draw a soft blob per cell whose opacity = density, 3) colour pixels by opacity.
   _drawHeat(ctx, size, dpr, scale, offsetX, offsetY) {
-    // 1) density grid (with a margin so blobs just off screen still show at the edges)
     const margin = Math.ceil(HEAT_RADIUS / HEAT_CELL);
     const cols = Math.ceil(size.x / HEAT_CELL) + margin * 2;
     const rows = Math.ceil(size.y / HEAT_CELL) + margin * 2;
@@ -260,15 +234,12 @@ const FireLayer = L.Layer.extend({
       grid[cy * cols + cx] += this._weight[i];
     }
 
-    // Normalise by the 98th percentile, not the maximum: one huge cluster
-    // would otherwise make every other region almost invisible.
     const values = [];
     for (let k = 0; k < grid.length; k++) if (grid[k] > 0) values.push(grid[k]);
     if (!values.length) return;
     values.sort((a, b) => a - b);
     const norm = values[Math.floor((values.length - 1) * 0.98)];
 
-    // 2) blobs on an off-screen canvas in device pixels
     const width = Math.round(size.x * dpr);
     const height = Math.round(size.y * dpr);
     if (!this._heatCanvas) this._heatCanvas = document.createElement("canvas");
@@ -287,7 +258,6 @@ const FireLayer = L.Layer.extend({
       hctx.drawImage(sprite, x - half, y - half);
     }
 
-    // 3) colourise: accumulated opacity 0..255 -> palette colour
     const image = hctx.getImageData(0, 0, width, height);
     const data = image.data;
     const palette = getHeatPalette();
@@ -307,7 +277,6 @@ const FireLayer = L.Layer.extend({
     ctx.globalAlpha = 1;
   },
 
-  // Index of the fire nearest to a screen point (within maxDistance px), or -1.
   fireAt(containerPoint, maxDistance = 8) {
     if (!this._map || !this._count) return -1;
     const { scale, offsetX, offsetY } = this._view();
@@ -319,7 +288,7 @@ const FireLayer = L.Layer.extend({
       if (dx > limit || dx < -limit) continue;
       const dy = this._y[i] * scale - offsetY - containerPoint.y;
       const dist = dx * dx + dy * dy;
-      if (dist <= bestDist) { // "<=" prefers later = stronger fires on ties
+      if (dist <= bestDist) {
         bestDist = dist;
         best = i;
       }
@@ -328,7 +297,6 @@ const FireLayer = L.Layer.extend({
   },
 });
 
-// ---------- popup ----------
 function timeAgo(unixSeconds) {
   const hours = (Date.now() / 1000 - unixSeconds) / 3600;
   if (hours < 1) return "менше години тому";
@@ -352,7 +320,6 @@ function firePopupHtml(fire, sourceName) {
     </div>`;
 }
 
-// ---------- legend + loading status ----------
 const FireLegend = L.Control.extend({
   options: { position: "bottomleft" },
 

@@ -1,25 +1,3 @@
-"""Fire-spread simulation on a map of real vegetation.
-
-Model, in short:
-  * The area around the ignition point is a square grid (row 0 = north) with a fuel
-    type in every cell: the 10 m Esri map says what is there (water, field, trees...),
-    MODIS says which trees (see landcover.py).
-  * Weather goes hour by hour (Open-Meteo forecast): temperature, humidity, wind
-    and rain update the fine-fuel moisture (hourly FFMC), which with the wind gives
-    ISI, the spread index. Nights are damper, so fires slow down at night.
-    Under snow (more than SNOW_STOP_M on the ground) nothing spreads.
-  * Terrain (terrain.py): uphill the fire runs faster (FBP slope factor, up to 10×), downhill slower.
-  * In each fuel the fire spreads as an ellipse stretched downwind (Canadian FBP System):
-    head speed from ISI and BUI, back speed from the "backwards" ISI, width from the
-    length-to-breadth ratio. For a step from one cell to a neighbour we take the
-    ellipse's speed in that direction.
-  * The arrival time of the fire in every cell is found with Dijkstra's shortest-path
-    algorithm (the "minimum travel time" method used by FlamMap/FARSITE-like models).
-    Water, ice, bare rock: the fire cannot enter. Cities: it creeps very slowly.
-
-Everything here is pure computation; main.py fetches the weather and the land cover.
-"""
-
 import heapq
 import math
 import random
@@ -28,15 +6,13 @@ import landcover
 import risk
 import terrain
 
-GRID_CELLS = 151            # cells along each side (odd: the ignition point is the centre cell)
-MIN_HALF_M = 1500.0         # smallest half-size of the area, m
-MAX_HALF_M = 60000.0        # largest half-size (the ORNL MODIS service gives up to 100 km)
+GRID_CELLS = 151
+MIN_HALF_M = 1500.0
+MAX_HALF_M = 60000.0
 MIN_CELL_M = 30.0
-SNOW_STOP_M = 0.03          # snow depth that covers the surface fuel, m
-FUEL_VARIATION = 0.2        # ±20 % random patchiness of fuel inside one land-cover class
+SNOW_STOP_M = 0.03
+FUEL_VARIATION = 0.2
 
-# 16 neighbours: 8 around plus 8 "knight moves", so the fire front is not forced into an octagon.
-# (d_row, d_col, cells it passes between)
 _NEIGHBOURS = []
 for _dr in (-2, -1, 0, 1, 2):
     for _dc in (-2, -1, 0, 1, 2):
@@ -56,13 +32,11 @@ for _dr in (-2, -1, 0, 1, 2):
 
 
 def hourly_weather(weather: list[dict], ffmc_start: float) -> list[dict]:
-    """Adds hourly FFMC and ISI (plus backing-fire ISI) to the hourly weather."""
     ffmc = ffmc_start
     out = []
     for w in weather:
         ffmc = risk.hourly_ffmc(w["temperature"], w["humidity"], w["wind_speed"], w["precipitation"], ffmc)
         isi_head = risk.isi(w["wind_speed"], ffmc)
-        # Backing fire: the same fuel moisture, wind effect reversed (FBP eq. 46-48).
         isi_back = isi_head * math.exp(-0.05039 * w["wind_speed"]) / math.exp(0.05039 * w["wind_speed"])
         snow = w.get("snow_depth", 0.0) >= SNOW_STOP_M
         if snow:
@@ -72,13 +46,11 @@ def hourly_weather(weather: list[dict], ffmc_start: float) -> list[dict]:
 
 
 def _directional_ros(head: float, back: float, lb: float, angle: float) -> float:
-    """Spread speed in a direction `angle` (radians from downwind) for an ellipse
-    with the ignition point at its back: head speed downwind, back speed upwind."""
-    a = (head + back) / 2.0          # semi-major axis (per unit time)
+    a = (head + back) / 2.0
     if a <= 0:
         return 0.0
-    c = (head - back) / 2.0          # centre offset downwind
-    b = a / lb                       # semi-minor axis
+    c = (head - back) / 2.0
+    b = a / lb
     cos, sin = math.cos(angle), math.sin(angle)
     qa = cos * cos / (a * a) + sin * sin / (b * b)
     qb = -2.0 * c * cos / (a * a)
@@ -87,7 +59,6 @@ def _directional_ros(head: float, back: float, lb: float, angle: float) -> float
 
 
 def _ros_tables(hours: list[dict], bui: float) -> list[list[list[float]]]:
-    """tables[hour][fuel_id][neighbour] = spread speed, m/min."""
     tables = []
     for w in hours:
         downwind = math.radians((w["wind_direction"] + 180.0) % 360.0)
@@ -106,13 +77,11 @@ def _ros_tables(hours: list[dict], bui: float) -> list[list[list[float]]]:
 
 
 def _fastest_spread_m(hours: list[dict], bui: float) -> float:
-    """How far a head fire could run in the fastest fuel (grass) — sizes the grid."""
     return sum(max(landcover.head_ros(f, w["isi"], bui) for f in ("grass", "shrub", "conifer")) * 60.0
                for w in hours)
 
 
 def first_half_m(weather: list[dict], hours: int, ffmc_start: float, bui: float) -> float:
-    """Half-size of the first simulation area, m (so the caller can fetch land cover for just that)."""
     hourly = hourly_weather(weather[:hours], ffmc_start)
     return min(MAX_HALF_M, max(MIN_HALF_M, _fastest_spread_m(hourly, bui) * 1.1 + 300.0))
 
@@ -130,7 +99,6 @@ def _grid(lat: float, lon: float, half_m: float) -> dict:
 
 def _spread(grid: dict, fuel: list[int], patchiness: list[float], tables, hours: int,
             elevation: list[float] | None = None) -> list[float]:
-    """Dijkstra over the grid: arrival time (hours) of the fire in every cell."""
     rows, cols, cell = grid["rows"], grid["cols"], grid["cell_m"]
     burnable = [landcover.FUELS[landcover.FUEL_KEYS[f]]["ros"] != [] for f in fuel]
     inf = math.inf
@@ -154,12 +122,11 @@ def _spread(grid: dict, fuel: list[int], patchiness: list[float], tables, hours:
             if not burnable[v] or arrival[v] <= t:
                 continue
             if between and not any(burnable[(r + br) * cols + (c + bc)] for br, bc in between):
-                continue  # do not jump diagonally across a line of water
+                continue
             s_u = speed_u[k] * patchiness[u]
             s_v = table[fuel[v]][k] * patchiness[v]
             if s_u <= 0 or s_v <= 0:
                 continue
-            # Half the way through each cell's fuel; m / (m/min) -> minutes -> hours.
             step = (dist * cell / 2.0) * (1.0 / s_u + 1.0 / s_v) / 60.0
             if elevation is not None:
                 step /= terrain.slope_factor(elevation[v] - elevation[u], dist * cell)
@@ -172,17 +139,6 @@ def _spread(grid: dict, fuel: list[int], patchiness: list[float], tables, hours:
 
 def run(lat: float, lon: float, hours: int, weather: list[dict], ffmc_start: float, bui: float,
         fuel_at, fine_cover=None, relief=None) -> dict:
-    """Simulates `hours` hours of spread from (lat, lon).
-
-    weather: hourly dicts with temperature, humidity, wind_speed (km/h), wind_direction
-             (degrees, where the wind comes FROM), precipitation (mm).
-    ffmc_start, bui: today's fuel moisture state from the daily FWI run.
-    fuel_at(lat, lon) -> IGBP class code (MODIS land cover lookup).
-    fine_cover(south, west, north, east, rows, cols) -> per cell (10 m class, share that can burn)
-             or None: the detailed 10 m map (landcover.esri_cells). Optional.
-    relief(south, west, north, east, rows, cols, cell_m) -> height of every cell, m, or None
-             (terrain.elevation_grid). Optional: without it the ground is flat.
-    """
     hourly = hourly_weather(weather[:hours], ffmc_start)
     tables = _ros_tables(hourly, bui)
     rnd = random.Random(f"{lat:.4f},{lon:.4f}")
@@ -201,8 +157,6 @@ def run(lat: float, lon: float, hours: int, weather: list[dict], ffmc_start: flo
             for c in range(cols):
                 code = fuel_at(cell_lat, grid["west"] + (c + 0.5) * grid["dlon"])
                 if fine:
-                    # 10 m map: what is in the cell; MODIS: which forest. A cell crossed by a
-                    # stream or a road burns slower, in proportion to how much of it can burn.
                     esri_class, share = fine[r * cols + c]
                     key = landcover.combine_fuel(code, esri_class, cell_lat)
                     density.append(max(0.15, share))
@@ -227,8 +181,6 @@ def run(lat: float, lon: float, hours: int, weather: list[dict], ffmc_start: flo
                 at_edge = at_edge or r in (0, rows - 1) or c in (0, cols - 1)
         if attempt == attempts - 1:
             break
-        # The fire reached the edge (e.g. it ran up a slope faster than flat ground would allow):
-        # take a bigger area. If it stayed small, zoom in so it is drawn with more detail.
         if at_edge and half < MAX_HALF_M:
             half = min(MAX_HALF_M, half * 2.0)
             continue
@@ -244,7 +196,6 @@ def run(lat: float, lon: float, hours: int, weather: list[dict], ffmc_start: flo
 
 
 def _relief_summary(grid: dict, elevation: list[float] | None, arrival: list[float], hours: int) -> dict | None:
-    """Heights around the fire and the steepest slope it climbed (between neighbouring cells)."""
     if elevation is None:
         return None
     rows, cols, cell = grid["rows"], grid["cols"], grid["cell_m"]
@@ -267,7 +218,6 @@ def _relief_summary(grid: dict, elevation: list[float] | None, arrival: list[flo
 def _result(lat, lon, hours, grid, fuel, arrival, hourly, bui, reach) -> dict:
     rows, cols = grid["rows"], grid["cols"]
     cell_ha = grid["cell_m"] ** 2 / 10000.0
-    # Cells that caught fire during hour h (h-1 < t <= h) = the active front of frame h.
     burning: list[list[list[int]]] = [[] for _ in range(hours + 1)]
     fuel_ha: dict[str, float] = {}
     arrival_grid = []

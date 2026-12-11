@@ -1,12 +1,8 @@
-// Пошук місць (Nominatim через бекенд) і переліт карти до результату.
-// Клавіатура: ↑/↓ — вибір у списку, Enter — перейти, Esc — закрити.
-
 const searchForm = document.getElementById("search-form");
 const searchInput = document.getElementById("search-input");
 const searchResults = document.getElementById("search-results");
 const searchButton = searchForm.querySelector("button[type=submit]");
 
-// Іконка лупи в полі і на кнопці (на телефоні кнопка — лише іконка).
 searchForm.insertAdjacentHTML("afterbegin", `<span class="search-icon" aria-hidden="true">${FS.icon("search", "icon-sm")}</span>`);
 searchButton.innerHTML = `<span class="search-btn-text">Знайти</span>${FS.icon("arrow-right", "icon-sm search-btn-icon")}`;
 searchButton.setAttribute("aria-label", "Знайти");

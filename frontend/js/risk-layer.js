@@ -1,25 +1,13 @@
-// Шар «Ризик» на карті: рівні ризику пожежі для видимої області і легенда до них.
-//
-// Як це працює: після кожного зсуву чи зуму беремо сітку ризику (risk-grid.js) трохи більшу за екран
-// і малюємо її в canvas у два кроки:
-// 1) маленька картинка (1 піксель ≈ RISK_LAYER_PIXEL пікселів екрана): у кожному пікселі — РІВЕНЬ 1–5
-//    (не плавна веселка), колір рівня з --risk-1…5. Браузер згладжує межі між рівнями при збільшенні;
-// 2) на повному розмірі поверх кожного рівня кладемо його штриховку (як у .risk-swatch), щоб рівні
-//    розрізнялися і в чорно-білому, і при дальтонізмі (DESIGN.md §2.3).
-// Ризик — завжди площа зі штриховкою, пожежі — точки зі світінням, тож разом вони не плутаються.
-// Зміна дня — перехресне згасання старої і нової картинки; під час «програти тиждень» — повільніше, як кіно.
-
-const RISK_LAYER_PIXEL = 4;          // більше — швидше, але грубіші межі рівнів
-const RISK_LAYER_PAD = 0.25;         // запас навколо екрана, щоб при перетягуванні не було порожніх країв
-const RISK_LAYER_DEBOUNCE = 250;     // мс тиші після руху карти перед новим запитом
-const RISK_LAYER_MAX_PIXELS = 4.2e6; // межа розміру полотна (≈ 2400 × 1750)
-const RISK_LEVEL_ALPHA = [0.55, 0.62, 0.7, 0.76, 0.82]; // вищий рівень — щільніша пляма
+const RISK_LAYER_PIXEL = 4;
+const RISK_LAYER_PAD = 0.25;
+const RISK_LAYER_DEBOUNCE = 250;
+const RISK_LAYER_MAX_PIXELS = 4.2e6;
+const RISK_LEVEL_ALPHA = [0.55, 0.62, 0.7, 0.76, 0.82];
 
 map.createPane("riskPane");
-map.getPane("riskPane").style.zIndex = 350;        // над підкладкою (200), під маркерами пожеж (400)
-map.getPane("riskPane").style.pointerEvents = "none"; // кліки проходять на карту
+map.getPane("riskPane").style.zIndex = 350;
+map.getPane("riskPane").style.pointerEvents = "none";
 
-// ImageOverlay, який показує готове полотно замість картинки: без toDataURL і кодування PNG.
 const RiskCanvasOverlay = L.ImageOverlay.extend({
   _initImage() {
     const el = (this._image = this._url);
@@ -32,7 +20,6 @@ const RiskCanvasOverlay = L.ImageOverlay.extend({
   },
 });
 
-// Штриховки — ті самі, що в .risk-swatch (base.css), у пікселях екрана.
 function riskHatchPattern(ctx, level) {
   const dark = FS.cssVar("risk-hatch-dark"), light = FS.cssVar("risk-hatch-light");
   const tile = document.createElement("canvas");
@@ -70,12 +57,10 @@ function drawRiskCanvas(grid, latLngBounds, zoom) {
   const height = Math.max(1, Math.round((se.y - nw.y) / RISK_LAYER_PIXEL));
   const stepX = (se.x - nw.x) / width, stepY = (se.y - nw.y) / height;
 
-  // Довгота залежить лише від x, широта — лише від y (проєкція Меркатора), тож рахуємо їх один раз.
   const lons = new Float64Array(width), lats = new Float64Array(height);
   for (let x = 0; x < width; x++) lons[x] = map.unproject([nw.x + (x + 0.5) * stepX, nw.y], zoom).lng;
   for (let y = 0; y < height; y++) lats[y] = map.unproject([nw.x, nw.y + (y + 0.5) * stepY], zoom).lat;
 
-  // 1. Маленька картинка: колір рівня; окремо — маски рівнів 2…5 для штриховки.
   const small = document.createElement("canvas");
   small.width = width; small.height = height;
   const sctx = small.getContext("2d");
@@ -93,7 +78,7 @@ function drawRiskCanvas(grid, latLngBounds, zoom) {
       const k = y * width + x, i = k * 4;
       const [r, g, b] = colors[n - 1];
       px[i] = r; px[i + 1] = g; px[i + 2] = b;
-      px[i + 3] = Math.round(255 * RISK_LEVEL_ALPHA[n - 1] * sample.coverage); // м'який край біля води
+      px[i + 3] = Math.round(255 * RISK_LEVEL_ALPHA[n - 1] * sample.coverage);
       levels[k] = n;
       cover[k] = Math.round(255 * sample.coverage);
       present.add(n);
@@ -101,7 +86,6 @@ function drawRiskCanvas(grid, latLngBounds, zoom) {
   }
   sctx.putImageData(image, 0, 0);
 
-  // 2. Повний розмір (≈ пікселі екрана): колір рівнів + штриховки.
   const k = Math.min(RISK_LAYER_PIXEL, Math.sqrt(RISK_LAYER_MAX_PIXELS / (width * height)));
   const W = Math.max(1, Math.round(width * k)), H = Math.max(1, Math.round(height * k));
   const out = document.createElement("canvas");
@@ -133,8 +117,6 @@ function drawRiskCanvas(grid, latLngBounds, zoom) {
   return out;
 }
 
-// ---------- легенда ----------
-
 const RiskLegendControl = L.Control.extend({
   options: { position: "bottomright" },
   onAdd() {
@@ -159,9 +141,9 @@ const RiskLegendControl = L.Control.extend({
       this.sourceEl.textContent = "оновлення…";
       this.sourceEl.title = "";
     } else if (grid) {
-      const shortDate = (grid.date || "").split("-").reverse().slice(0, 2).join("."); // 2026-12-04 → 04.12
-      this.sourceEl.textContent = grid.stub ? "приклад, немає зв'язку" : shortDate;
-      this.sourceEl.title = grid.stub
+      const shortDate = (grid.date || "").split("-").reverse().slice(0, 2).join(".");
+      this.sourceEl.textContent = grid.demo ? "приклад, немає зв'язку" : shortDate;
+      this.sourceEl.title = grid.demo
         ? "Сервер ризику не відповів, тому показано приклад, а не справжні дані"
         : `Дані на ${grid.date || "?"}, крок сітки ${grid.step}°`;
     } else this.sourceEl.textContent = "";
@@ -182,17 +164,15 @@ const RiskLegendControl = L.Control.extend({
   },
 });
 
-// ---------- сам шар ----------
-
 const RiskLayer = L.Layer.extend({
   initialize() {
-    this.overlays = L.layerGroup(); // поточна картинка (і попередня, поки нова проявляється)
+    this.overlays = L.layerGroup();
     this.overlay = null;
     this.grid = null;
-    this.day = getForecastDay(); // 0 — сьогодні … 6; змінюється повзунком прогнозу
+    this.day = getForecastDay();
     this.requestId = 0;
     this.timer = null;
-    this.ready = Promise.resolve(); // виконується, коли на карті намальовано поточний день
+    this.ready = Promise.resolve();
     this.legend = new RiskLegendControl();
     this.forecast = new ForecastControl({ whenReady: () => this.ready });
     onForecastDayChange((day) => this.setDay(day));
@@ -211,7 +191,7 @@ const RiskLayer = L.Layer.extend({
     map.off("moveend", this.scheduleUpdate, this);
     map.off("mousemove", this.onMouseMove, this);
     clearTimeout(this.timer);
-    this.requestId++; // відповідь, що ще летить, уже не потрібна
+    this.requestId++;
     this.overlays.clearLayers();
     map.removeLayer(this.overlays);
     this.overlay = null;
@@ -255,15 +235,12 @@ const RiskLayer = L.Layer.extend({
       this.legend.setError(err.message);
       return;
     }
-    if (id !== this.requestId || !this._map) return; // за цей час карту вже зсунули, змінили день або вимкнули шар
+    if (id !== this.requestId || !this._map) return;
 
-    // Картинку кладемо рівно на область сітки, обрізану до меж світу.
     const b = grid.bounds;
     const area = L.latLngBounds([[b.south, b.west], [b.north, b.east]]);
     const canvas = drawRiskCanvas(grid, area, map.getZoom());
     const cinema = forecastPlaying;
-    // Той самий день після перетягування карти — без перехресного згасання: дві напівпрозорі картинки
-    // одна над одною на мить темнішали, і шар «блимав». Згасання лишаємо лише для зміни дня.
     const sameDay = this.shownDay === day;
     this.shownDay = day;
     const next = new RiskCanvasOverlay(canvas, area, {
@@ -286,12 +263,10 @@ const RiskLayer = L.Layer.extend({
       if (day + 1 < FORECAST_DAYS) fetchRiskGrid(bounds, day + 1).catch(() => {});
       return;
     }
-    // Перехресне згасання: нова проявляється поверх старої, стару прибираємо, коли нова вже видна.
     requestAnimationFrame(() => next.setOpacity(1));
     const fade = FS.motion.reduced ? FS.motion.ms("--d-fast") : cinema ? 700 : 420;
     setTimeout(() => { if (previous) this.overlays.removeLayer(previous); }, fade + 40);
 
-    // Наперед готуємо наступний день, щоб повзунок і «програти тиждень» перемикались без затримки.
     if (day + 1 < FORECAST_DAYS) fetchRiskGrid(bounds, day + 1).catch(() => {});
   },
 
@@ -302,5 +277,4 @@ const RiskLayer = L.Layer.extend({
 });
 
 const riskLayer = new RiskLayer();
-// Типово показуємо пожежі, а ризик вмикається кнопкою «Ризик» (так карта не перевантажена).
 registerMapLayer("risk", riskLayer, { visible: false });

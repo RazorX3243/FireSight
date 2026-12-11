@@ -1,26 +1,3 @@
-"""Історичні пожежі для /api/fires/history: справжні супутникові точки NASA FIRMS і контур згарища.
-
-Що робить:
-  1. бере список відомих пожеж з tools/history_cases.json (назва, дата, центр, площа за офіційними
-     джерелами; `window_days` — скільки днів від початку брати, `box_km` — половина ширини області пошуку);
-  2. завантажує з архіву NASA FIRMS (стандартні, вже перевірені дані *_SP) усі точки в цій області за ці дні:
-     VIIRS Suomi NPP (375 м) від 2012 року, раніше — MODIS (1 км);
-  3. відкидає сторонні вогники (спалювання полів поруч): лишає найбільшу групу точок, що торкаються
-     одна одної, та інші великі групи (якщо пожежа складалася з кількох вогнищ);
-  4. будує контур: пікселі з точками → закриваємо щілини між проходами супутника → обводимо межу;
-  5. рахує площу за супутником (оцінка, зазвичай трохи більша за офіційну) і хронологію по днях;
-  6. ставить центр (lat, lon) у медіану супутникових точок, щоб маркер був посеред згарища.
-
-Пожежам до 2000 року (Пештіго, «Попеляста середа», Єллоустоун) супутникових даних немає: лишаються без контуру.
-
-Запуск (з папки проєкту, потрібен FIRMS_KEY у backend/.env; ~130 запитів до NASA, кілька хвилин):
-    backend\\.venv\\Scripts\\python.exe tools\\build_history.py
-Результат:
-    backend/data/history.json            — список для /api/fires/history
-    backend/data/history_points.json.gz  — точки кожної пожежі для /api/fires/history?id=...
-Тільки стандартна бібліотека Python.
-"""
-
 import csv
 import gzip
 import io
@@ -39,7 +16,7 @@ OUT_PATH = os.path.join(ROOT, "backend", "data", "history.json")
 POINTS_PATH = os.path.join(ROOT, "backend", "data", "history_points.json.gz")
 AREA_URL = "https://firms.modaps.eosdis.nasa.gov/api/area/csv/{key}/{source}/{w:.3f},{s:.3f},{e:.3f},{n:.3f}/{days}/{day}"
 KM_PER_DEG = 111.32
-MAX_POINTS_PER_FIRE = 6000      # для анімації вистачить; більше — рівномірно проріджуємо
+MAX_POINTS_PER_FIRE = 6000
 
 
 def firms_key() -> str:
@@ -81,7 +58,7 @@ def fetch_points(key: str, case: dict) -> tuple[str, list[dict]]:
                 with open(cache_file, "w", encoding="utf-8") as f:
                     f.write(text)
                 break
-            except Exception as err:  # мережа або ліміт NASA — пробуємо ще
+            except Exception as err:
                 if attempt == 3:
                     raise
                 print(f"    повтор ({err})")
@@ -89,7 +66,7 @@ def fetch_points(key: str, case: dict) -> tuple[str, list[dict]]:
         for row in csv.DictReader(io.StringIO(text)):
             conf = row.get("confidence", "")
             if conf == "l" or (conf.isdigit() and int(conf) < 30):
-                continue  # низька достовірність
+                continue
             points.append({"lat": float(row["latitude"]), "lon": float(row["longitude"]),
                            "date": row["acq_date"], "frp": float(row.get("frp") or 0)})
         day += timedelta(days=days)
@@ -106,7 +83,6 @@ def to_cells(points: list[dict], lat0: float, cell_km: float) -> dict[tuple[int,
 
 
 def components(cells: set[tuple[int, int]], reach: int) -> list[set[tuple[int, int]]]:
-    """Групи клітинок, що лежать не далі `reach` клітинок одна від одної."""
     left, groups = set(cells), []
     while left:
         seed = left.pop()
@@ -125,14 +101,12 @@ def components(cells: set[tuple[int, int]], reach: int) -> list[set[tuple[int, i
 
 
 def close_gaps(cells: set[tuple[int, int]], r: int) -> set[tuple[int, int]]:
-    """Морфологічне закриття: розширити на r клітинок і стиснути назад — щілини між смугами сканування зникають."""
     disk = [(dx, dy) for dx in range(-r, r + 1) for dy in range(-r, r + 1) if dx * dx + dy * dy <= r * r]
     grown = {(x + dx, y + dy) for x, y in cells for dx, dy in disk}
     return {c for c in grown if all((c[0] + dx, c[1] + dy) in grown for dx, dy in disk)}
 
 
 def trace_rings(cells: set[tuple[int, int]]) -> list[list[tuple[int, int]]]:
-    """Межа набору квадратних клітинок як замкнені ламані (у кутах клітинок)."""
     edges = {}
     for x, y in cells:
         if (x, y - 1) not in cells:
@@ -157,7 +131,6 @@ def trace_rings(cells: set[tuple[int, int]]) -> list[list[tuple[int, int]]]:
             cur = nxt
             if cur not in edges:
                 break
-        # прибрати точки посеред прямих відрізків
         simple = [p for i, p in enumerate(ring)
                   if not ((ring[i - 1][0] == p[0] == ring[(i + 1) % len(ring)][0]) or
                           (ring[i - 1][1] == p[1] == ring[(i + 1) % len(ring)][1]))]
@@ -167,7 +140,6 @@ def trace_rings(cells: set[tuple[int, int]]) -> list[list[tuple[int, int]]]:
 
 
 def ring_area(ring) -> float:
-    """Signed area (shoelace): outer rings of trace_rings go counter-clockwise (> 0), holes clockwise (< 0)."""
     return sum(ring[i - 1][0] * p[1] - p[0] * ring[i - 1][1] for i, p in enumerate(ring)) / 2.0
 
 
@@ -182,7 +154,6 @@ def inside(point, ring) -> bool:
 
 
 def to_multipolygon(rings) -> list:
-    """GeoJSON MultiPolygon coordinates: every burned patch with the unburned islands (holes) inside it."""
     outers = [[r] for r in rings if ring_area(r) > 0]
     for hole in (r for r in rings if ring_area(r) < 0):
         probe = ((hole[0][0] + hole[1][0]) / 2.0, (hole[0][1] + hole[1][1]) / 2.0)
@@ -203,7 +174,7 @@ def build_case(key: str, case: dict) -> tuple[dict, list]:
     main = groups[0]
     keep = set(main)
     for g in groups[1:]:
-        if len(g) >= 0.3 * len(main):  # друге велике вогнище тієї ж пожежі (комплекс пожеж)
+        if len(g) >= 0.3 * len(main):
             keep |= g
     kept_points = sorted((i for c in keep for i in cells[c]), key=lambda i: points[i]["date"])
     area_cells = close_gaps(keep, 2)
@@ -219,7 +190,6 @@ def build_case(key: str, case: dict) -> tuple[dict, list]:
         daily[points[i]["date"]] += 1
 
     out["perimeter"] = {"type": "MultiPolygon", "coordinates": coords}
-    # The marker goes to the middle of what really burned (median of the satellite points).
     lats = sorted(points[i]["lat"] for i in kept_points)
     lons = sorted(points[i]["lon"] for i in kept_points)
     out["lat"], out["lon"] = round(lats[len(lats) // 2], 3), round(lons[len(lons) // 2], 3)

@@ -1,6 +1,3 @@
-// Власний набір іконок: лінія 1.5 px, 24 × 24, колір — currentColor. Без емодзі (DESIGN.md §5).
-// FS.icon("play") → <svg …><use href="#i-play"/></svg>. Нову іконку додає лише основа.
-
 (() => {
   const P = {
     search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
