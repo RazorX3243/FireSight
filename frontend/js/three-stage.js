@@ -1,10 +1,3 @@
-// Спільний 3D-модуль (DESIGN.md §7). Three.js вантажиться з CDN лише при першій сцені.
-// FS.stage(container, { setup, frame, fallback, minTier }) → { destroy() }.
-//   setup({ THREE, scene, camera, renderer, size, tier }) — будує сцену (може бути async);
-//   frame({ t, dt, scene, camera, renderer, size }) — кадр; рендер робить модуль;
-//   fallback(container, reason) — 2D-версія, коли WebGL немає або пристрій слабкий.
-// Рендер зупиняється поза екраном і на прихованій вкладці. DPR ≤ 2 (на слабкому — 1).
-
 (() => {
   const THREE_URL = "https://cdn.jsdelivr.net/npm/three@0.187.0/+esm";
   const GSAP_URLS = [
@@ -12,7 +5,6 @@
     "https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/ScrollTrigger.min.js",
   ];
 
-  // Наскільки потужний пристрій: none — без WebGL, low — телефон/слабкий ноутбук, high — решта.
   function detectTier() {
     try {
       const c = document.createElement("canvas");

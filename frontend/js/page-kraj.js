@@ -1,8 +1,3 @@
-// Сторінка «Мій край»: одне місце — ризик на тиждень, погода, найближчі пожежі, що робити.
-// Адреса сторінки містить координати (#kraj/50.45,30.52,Київ), тому нею можна поділитися.
-// Гілка C (DESIGN.md §8). Рух: цифра докручується, маркер шкали їде, стовпчики тижня ростуть,
-// стрілка вітру довертається, точки пожеж розбігаються смугою відстаней.
-
 const KRAJ_RADIUS_KM = 150;
 const KRAJ_DEFAULT = { lat: 50.45, lon: 30.52, name: "Київ" };
 
@@ -18,7 +13,6 @@ function krajAdvice(score) {
   return ["Ризик низький. Звичайних правил безпеки досить."];
 }
 
-// 1 точка, 2 точки, 5 точок, 21 точка.
 function krajPlural(n, one, few, many) {
   const m10 = n % 10, m100 = n % 100;
   if (m10 === 1 && m100 !== 11) return one;
@@ -94,7 +88,6 @@ function krajLoadingHtml() {
     <div class="loading-line"></div>`;
 }
 
-// Блок ризику: велика цифра (без кольору!), зразок рівня + цифра 1–5, шкала з маркером, тиждень.
 function krajRiskHtml(risk, week, worst) {
   if (!risk) {
     return `<div class="kraj-error" role="alert">Не вдалося порахувати ризик для цього місця.<button type="button" class="btn-quiet" id="kraj-retry">Спробувати ще раз</button></div>`;
@@ -109,7 +102,7 @@ function krajRiskHtml(risk, week, worst) {
         <b class="score-num" id="kraj-score" data-value="0">0</b>
         <div class="score-side">
           <div class="score-level"><span class="risk-swatch" id="kraj-swatch" data-level="${lv}"></span><span class="score-level-text"><span id="kraj-level">${lv} · ${riskLevel(risk.score).label}</span></span></div>
-          <div class="score-when"><span id="kraj-when">сьогодні</span>, індекс 0–100 ${risk.stub ? `<span class="note-demo" title="Сервер ризику не відповів">приблизна оцінка</span>` : ""}</div>
+          <div class="score-when"><span id="kraj-when">сьогодні</span>, індекс 0–100 ${risk.demo ? `<span class="note-demo" title="Сервер ризику не відповів">приблизна оцінка</span>` : ""}</div>
         </div>
       </div>
       <div class="scale" aria-hidden="true">
@@ -183,9 +176,8 @@ async function renderKraj(params) {
     getJson(`/api/weather?lat=${place.lat.toFixed(4)}&lon=${place.lon.toFixed(4)}`).catch(() => null),
     Promise.race([whenFiresReady(), new Promise((r) => setTimeout(r, 15000))]),
   ]);
-  if (krajPlace !== place) return; // поки чекали, обрали інше місце
+  if (krajPlace !== place) return;
 
-  // Пожежі в радіусі: лише «справжні» та «ймовірні» (сумнівні — ні).
   const near = [];
   if (fireLayer._clusters) {
     for (let i = 0; i < fireLayer._count; i++) {
@@ -238,7 +230,6 @@ async function renderKraj(params) {
   });
 }
 
-// Поява: усе проступає сканом одним рухом, цифри й маркери доїжджають до значень.
 function krajAnimateIn(body, risk, week) {
   FS.motion.revealGroup(body.querySelectorAll(":scope > section, :scope > .row-btns"), { step: 60, max: 420, duration: FS.motion.ms("--d-panel") });
 
@@ -254,12 +245,10 @@ function krajAnimateIn(body, risk, week) {
       const txt = `${lv} · ${riskLevel(d.score).label}`;
       if (lvEl.textContent !== txt) {
         lvEl.textContent = txt;
-        // рівень «перегортається»: нове слово виїжджає знизу
         if (!FS.motion.reduced) lvEl.animate([{ transform: "translateY(100%)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: FS.motion.ms("--d-base"), easing: FS.motion.ease("--ease-out") });
       }
       body.querySelector("#kraj-when").textContent = i == null ? "сьогодні" : krajDayName(d, i, true);
     };
-    // маркер стартує з нуля, щоб було видно, як він їде
     requestAnimationFrame(() => requestAnimationFrame(() => setDay(week.length ? 0 : null, true)));
 
     body.querySelectorAll(".week-day").forEach((b, n, all) => {
@@ -271,7 +260,6 @@ function krajAnimateIn(body, risk, week) {
         setDay(+b.dataset.i);
       });
     });
-    // стрілки ← → по днях тижня
     body.querySelector("#kraj-week")?.addEventListener("keydown", (e) => {
       if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
       const days = [...body.querySelectorAll(".week-day")];
@@ -288,7 +276,6 @@ function krajAnimateIn(body, risk, week) {
   if (strip) requestAnimationFrame(() => strip.classList.add("is-in"));
 }
 
-// Карта: місце, кола 50/100/150 км, точні точки пожеж; рядок списку веде до точки.
 function krajDrawMap(place, near, body) {
   krajLayer.clearLayers();
   const renderer = L.canvas({ padding: 0.3 });

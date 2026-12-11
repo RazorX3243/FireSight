@@ -1,20 +1,12 @@
-// Шторка знизу на телефоні (DESIGN.md §6, момент 13): бічна колонка карти стає аркушем
-// з трьома положеннями — «виглядає» (заголовок), «половина», «повністю».
-//
-// Поки палець на екрані, аркуш іде рівно за пальцем (жодних кривих). Відпустили — аркуш
-// доїжджає до найближчого положення з урахуванням швидкості: швидкий змах перекидає на наступне.
-// За крайніми положеннями — гумовий опір. Вміст прокручується лише у «повністю»; коли він
-// прокручений до верху, потяг униз знову тягне аркуш. Рух можна перехопити посеред анімації.
-
 (() => {
   const mq = window.matchMedia("(max-width: 800px)");
   const sidebar = document.querySelector(".layout .sidebar");
   const layout = document.querySelector(".layout");
   if (!sidebar || !layout) return;
 
-  const PEEK = 112;          // px: ручка + заголовок
-  const TOP_GAP = 64;        // px: у «повністю» над аркушем лишається поле пошуку і краєчок карти
-  const FLICK = 0.45;        // px/мс: швидше — це змах, перекидаємо на сусіднє положення
+  const PEEK = 112;
+  const TOP_GAP = 64;
+  const FLICK = 0.45;
   const ORDER = ["full", "half", "peek"];
 
   const head = document.createElement("div");
@@ -26,7 +18,7 @@
   const title = head.querySelector(".sheet-title");
 
   let snap = "peek";
-  let y = 0;             // поточний зсув аркуша (px від верху області карти)
+  let y = 0;
   let drag = null;
 
   const H = () => layout.clientHeight;
@@ -45,7 +37,6 @@
     setY(posOf(name), animate);
   }
 
-  // Гумовий край: чим далі за межу, тим менше аркуш піддається.
   function rubber(v) {
     const min = posOf("full"), max = posOf("peek");
     if (v < min) return min - Math.sqrt(min - v) * 4;
@@ -57,7 +48,6 @@
     const here = y;
     let target;
     if (Math.abs(velocity) > FLICK) {
-      // змах: наступне положення в напрямку руху від поточного місця
       const sorted = ORDER.map((n) => [n, posOf(n)]).sort((a, b) => a[1] - b[1]);
       target = velocity > 0
         ? (sorted.find(([, p]) => p > here + 8) || sorted[sorted.length - 1])[0]
@@ -68,11 +58,9 @@
     go(target);
   }
 
-  // ---- жест ----
   const IGNORE = "button:not(.sheet-toggle), a, input, select, textarea, label, [data-sheet-ignore], .leaflet-container";
   function start(clientY, target) {
     if (!mq.matches || target.closest(IGNORE)) return false;
-    // Поточна позиція береться з екрана: якщо аркуш ще їде, ми його «ловимо» на ходу.
     const now = sidebar.getBoundingClientRect().top - layout.getBoundingClientRect().top;
     drag = { startY: clientY, from: now, samples: [[performance.now(), clientY]], decided: false, active: false, onHead: head.contains(target) };
     return true;
@@ -83,7 +71,6 @@
     if (!drag.decided) {
       if (Math.abs(dy) < 6) return;
       drag.decided = true;
-      // у «повністю» вміст прокручується; аркуш тягнемо лише вниз і лише з верху вмісту (або за ручку)
       drag.active = drag.onHead || snap !== "full" || (dy > 0 && sidebar.scrollTop <= 0);
       if (drag.active) { drag.startY = clientY; setY(drag.from, false); }
     }
@@ -107,7 +94,6 @@
   sidebar.addEventListener("touchmove", (e) => { if (drag) move(e.touches[0].clientY, e); }, { passive: false });
   sidebar.addEventListener("touchend", end);
   sidebar.addEventListener("touchcancel", end);
-  // Миша (перевірка на комп'ютері у вузькому вікні)
   sidebar.addEventListener("pointerdown", (e) => {
     if (e.pointerType !== "mouse" || e.button !== 0) return;
     if (!start(e.clientY, e.target)) return;
@@ -117,14 +103,12 @@
     window.addEventListener("pointerup", up);
   });
 
-  // Клік (або Enter) по заголовку: «виглядає» ↔ «половина».
   toggle.addEventListener("click", () => {
     if (drag) return;
     go(snap === "peek" ? "half" : "peek");
   });
   sidebar.addEventListener("keydown", (e) => { if (e.key === "Escape" && snap !== "peek" && mq.matches) { go("peek"); toggle.focus(); } });
 
-  // ---- стан ----
   function apply() {
     layout.style.setProperty("--sheet-peek", `${PEEK}px`);
     if (mq.matches) {
@@ -138,18 +122,14 @@
     }
   }
   mq.addEventListener("change", apply);
-  // Висота області карти змінюється не лише з вікном: сторінки ховають карту (висота 0), тож
-  // стежимо за самою областю і ставимо аркуш на місце, щойно карта знову видима.
   new ResizeObserver(() => { if (mq.matches && !drag && H() > 0) go(snap, false); }).observe(layout);
   apply();
 
-  // Заголовок аркуша підказує, що всередині.
   function updateTitle() {
     if (!document.body.classList.contains("has-point")) return;
     title.textContent = "Погода, ризик і симуляція";
   }
 
-  // Симуляція почалась (панель змінилась і не порожня) — піднімаємо аркуш, щоб її було видно.
   const simPanel = document.getElementById("sim-panel");
   if (simPanel) new MutationObserver(() => {
     if (mq.matches && snap === "peek" && simPanel.querySelector("button, canvas, svg, input")) go("half");
@@ -158,13 +138,10 @@
   window.fsSheet = {
     get active() { return mq.matches; },
     snap: go,
-    // Показати панель: аркуш на половину, панель — угорі аркуша.
     reveal(el, latlng) {
       updateTitle();
       if (!mq.matches) return;
       if (snap === "peek") go("half");
-      // Точка не має опинитися під аркушем: зсуваємо карту, щоб вона була у видимій частині.
-      // Чекаємо, поки вікно пожежі само підсуне карту (≈ 250 мс), і лише тоді вирівнюємо.
       if (latlng) setTimeout(() => {
         const cp = map.latLngToContainerPoint(latlng);
         const visible = posOf(snap);

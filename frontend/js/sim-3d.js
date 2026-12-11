@@ -1,14 +1,5 @@
-// Симуляція в об'ємі (DESIGN.md §7, сцена 3). Вантажиться з simulation.js лише при першій симуляції.
-//
-// FS.simScene(container, sim) → { setHour(h), destroy() }
-// Плоска земля: рельєфу в даних немає, тож ми його не вигадуємо. Кожна клітинка, що загорілась, — стовпчик
-// світла: щойно спалахнула — високий і світлий (--sim-new), горить — нижчий (--sim-burning),
-// холоне — опускається до темної плями згарища (--sim-burned). Ореол над фронтом, пилок летить за вітром.
-// Усе рахує шейдер за однією змінною «година», тож 5 000 клітинок коштують один виклик малювання.
-// Без WebGL або на слабкому пристрої — 2D-вигляд згори з тими самими кольорами.
-
 (() => {
-  const WORLD = 10; // більша сторона згарища в одиницях сцени
+  const WORLD = 10;
 
   const rgb01 = (name) => FS.rgb(name).map((v) => v / 255);
 
@@ -18,7 +9,6 @@
     let draw2d = null;
     let drag = 0, dragFrom = null;
 
-    // Локальні координати клітинок у км: x — на схід, z — на південь.
     const pts = sim.cells.map((c) => [(c.lon - sim.lon) * sim.kmPerDegLon, -(c.lat - sim.lat) * sim.kmPerDegLat, c.t]);
     let minX = 0, maxX = 0, minZ = 0, maxZ = 0;
     for (const [x, z] of pts) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); }
@@ -35,7 +25,6 @@
       setup({ THREE, scene, camera, tier }) {
         const col = (name) => new THREE.Color().setRGB(...rgb01(name), THREE.SRGBColorSpace);
 
-        // Земля і сітка «сканера» — тихі кольори інтерфейсу.
         const groundSize = WORLD * 2.2;
         const ground = new THREE.Mesh(new THREE.PlaneGeometry(groundSize, groundSize), new THREE.MeshBasicMaterial({ color: col("bg") }));
         ground.rotation.x = -Math.PI / 2;
@@ -44,7 +33,6 @@
         grid.position.y = 0.002;
         scene.add(grid);
 
-        // Стовпчики: одна коробка, тисячі копій; висоту й колір рахує шейдер за віком клітинки.
         const n = pts.length;
         const box = new THREE.BoxGeometry(1, 1, 1);
         box.translate(0, 0.5, 0);
@@ -106,7 +94,6 @@
         cells.frustumCulled = false;
         scene.add(cells);
 
-        // Ореол над фронтом: м'які плями кольору --fire-3 лише там, де вогонь щойно пройшов.
         const glowGeo = new THREE.BufferGeometry();
         const gp = new Float32Array(n * 3);
         pts.forEach(([x, z], i) => { gp[i * 3] = (x - cx) * k; gp[i * 3 + 1] = 0.5; gp[i * 3 + 2] = (z - cz) * k; });
@@ -136,7 +123,6 @@
         glow.frustumCulled = false;
         scene.add(glow);
 
-        // Пилок за вітром: показує напрям і силу справжнього вітру (Open-Meteo).
         const dustN = tier === "high" ? 260 : 120;
         const dp = new Float32Array(dustN * 3), dPhase = new Float32Array(dustN);
         for (let i = 0; i < dustN; i++) {
@@ -179,7 +165,6 @@
         dust.frustumCulled = false;
         scene.add(dust);
 
-        // Точка займання: тонка вертикальна риска кольору тексту.
         const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.2, 6), new THREE.MeshBasicMaterial({ color: col("text") }));
         pin.position.set(-cx * k, 1.1, -cz * k);
         scene.add(pin);
@@ -194,14 +179,12 @@
         if (!uniforms) return;
         uniforms.uHour.value = hour;
         uniforms.uTime.value = t;
-        // Камера збоку від напрямку поширення, 3/4 згори; повільно дихає, палець/миша обертає.
         const az = (heading + 90) * Math.PI / 180 + 0.55 + drag + (FS.motion.reduced ? 0 : Math.sin(t * 0.12) * 0.12);
         const el = 0.6, dist = WORLD * 1.3;
         camera.position.set(Math.sin(az) * Math.cos(el) * dist, Math.sin(el) * dist, -Math.cos(az) * Math.cos(el) * dist);
         camera.lookAt(0, 0.4, 0);
       },
 
-      // 2D-запас: вигляд згори, ті самі кольори і той самий час.
       fallback(box) {
         const canvas = document.createElement("canvas");
         box.appendChild(canvas);
@@ -226,7 +209,6 @@
       },
     });
 
-    // Обертання пальцем або мишею (лише по горизонталі; вертикальний жест лишається прокрутці).
     const down = (e) => { dragFrom = { x: e.clientX, drag }; };
     const move = (e) => { if (dragFrom) { drag = dragFrom.drag + (e.clientX - dragFrom.x) * 0.008; if (FS.motion.reduced) stage.renderOnce?.(); } };
     const up = () => { dragFrom = null; };

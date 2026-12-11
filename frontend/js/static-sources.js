@@ -1,28 +1,18 @@
-// Постійні джерела тепла: заводи, газові факели, металургія.
-// Супутник бачить будь-яке гаряче місце, не лише лісову пожежу. Завод світиться майже щодня
-// цілий рік, тому за річним архівом NASA FIRMS ми заздалегідь знайшли такі місця
-// (скрипт tools/build_static_mask.py) і поклали їх у frontend/data/static-sources.json.
-// Точки в цих місцях (± ~1 км) типово сховані; у «Фільтрах» їх можна показати — тоді вони
-// бліді й у картці підписані «ймовірно промислове джерело».
-// Бекенд не змінюється: фільтруємо відповідь /api/fires тут, перед тим як віддати її шару.
-
 const STATIC_SOURCES = {
-  show: false,         // показувати промислові точки на карті
-  cells: null,         // Set ключів клітинок 0,01°, поки маска не завантажилась — null
-  rows: new WeakSet(), // рядки FIRMS, що потрапили в маску
-  raw: null,           // остання повна відповідь /api/fires (щоб перемкнути без нового запиту)
-  hidden: 0,           // скільки точок сховано зараз
-  found: 0,            // скільки точок у масці в останніх даних
+  show: false,
+  cells: null,
+  rows: new WeakSet(),
+  raw: null,
+  hidden: 0,
+  found: 0,
 };
 
-const STATIC_STEP = 100; // клітинок на градус, як STEP у tools/build_static_mask.py
+const STATIC_STEP = 100;
 
 function staticCellKey(latI, lonI) {
   return (latI + 90 * STATIC_STEP) * (360 * STATIC_STEP + 1) + (lonI + 180 * STATIC_STEP);
 }
 
-// Точка промислова, якщо її клітинка або сусідня (3 × 3, тобто ~1–1,5 км) є в масці:
-// координати піксела 375 м трохи «гуляють» між проходами супутника.
 function isStaticSource(lat, lon) {
   const cells = STATIC_SOURCES.cells;
   if (!cells) return false;
@@ -56,7 +46,6 @@ FireLayer.include({
     }
     STATIC_SOURCES.found = found;
     STATIC_SOURCES.hidden = STATIC_SOURCES.show ? 0 : found;
-    // Лічильник у легенді (fires-panel.js читає data.count після setData) — без схованих.
     data.count = kept.length;
     staticSetDataOriginal.call(this, { ...data, fires: kept, count: kept.length });
     this.fire("staticsources");
@@ -73,7 +62,6 @@ FireLayer.include({
   },
 });
 
-// Картка точки: попереджаємо, що це, найімовірніше, не пожежа.
 const staticPopupHtmlOriginal = firePopupHtml;
 firePopupHtml = function (fire, sourceName) {
   const html = staticPopupHtmlOriginal(fire, sourceName);
@@ -90,7 +78,6 @@ firePopupHtml = function (fire, sourceName) {
   return tpl.innerHTML;
 };
 
-// Перемалювати шар з тими самими даними (після завантаження маски чи перемикача).
 function staticReapply() {
   if (typeof fireLayer === "undefined" || !STATIC_SOURCES.raw) return;
   fireLayer.setData(STATIC_SOURCES.raw);
@@ -98,7 +85,6 @@ function staticReapply() {
   fireLayer.fire("load");
 }
 
-// Маска: відсортовані ключі клітинок, записані як різниці між сусідами.
 const staticMaskReady = fetch("data/static-sources.json")
   .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
   .then((mask) => {
@@ -106,12 +92,10 @@ const staticMaskReady = fetch("data/static-sources.json")
     let key = 0;
     for (const d of mask.cells_delta) { key += d; cells.add(key); }
     STATIC_SOURCES.cells = cells;
-    staticReapply(); // про всяк випадок, якщо пожежі все ж прийшли раніше
+    staticReapply();
   })
   .catch((err) => console.warn("Маска промислових джерел не завантажилась:", err.message));
 
-// Пожежі віддаємо шару лише після маски (вона маленька й приходить швидше), щоб усі
-// лічильники одразу були без промислових точок. Без маски сайт працює як раніше.
 const staticGetJsonOriginal = getJson;
 getJson = async function (path, options) {
   if (String(path).startsWith("/api/fires?")) {
@@ -121,7 +105,6 @@ getJson = async function (path, options) {
   return staticGetJsonOriginal(path, options);
 };
 
-// Перемикач у панелі «Фільтри» → «Які точки» (панель створює fire-clusters.js).
 document.addEventListener("DOMContentLoaded", () => {
   const doubtful = document.querySelector('.fire-filters-panel [data-filter="doubtful"]');
   if (!doubtful) return;

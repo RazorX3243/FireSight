@@ -1,34 +1,5 @@
-// Дані про історичні (минулі великі) пожежі: беремо з бекенду /api/fires/history, а поки його немає — з демо-списку нижче.
-//
-// Запропонований формат (треба узгодити з бекендом):
-//   GET /api/fires/history
-// Відповідь:
-// {
-//   "source": "Назва джерела даних",          // необов'язково, показується в легенді
-//   "fires": [
-//     {
-//       "id": "camp-fire-2018",                // унікальний рядок
-//       "name": "Кемп-Фаєр",                   // назва пожежі
-//       "country": "США, Каліфорнія",          // країна / регіон
-//       "start": "2018-11-08",                 // дата початку, ISO (можна лише "2018" або "2018-11")
-//       "end": "2018-11-25",                   // дата локалізації, необов'язково
-//       "lat": 39.78, "lon": -121.55,          // приблизний центр згарища
-//       "area_ha": 62053,                      // площа згарища, гектари
-//       "deaths": 85,                          // загиблі; null — немає даних
-//       "cause": "Несправна ЛЕП",              // причина, необов'язково
-//       "summary": "Коротко, 1–2 речення",     // необов'язково
-//       "perimeter": { "type": "Polygon", "coordinates": [...] } // контур згарища GeoJSON, необов'язково
-//     }
-//   ]
-// }
-// Якщо perimeter немає, фронтенд малює коло тієї ж площі, що й згарище.
+const HISTORY_OFFLINE_DEMO = true;
 
-// Коли бекенд віддаватиме справжній /api/fires/history, демо-список вмикатиметься лише якщо запит не вдався.
-// Поставте false, щоб помилки бекенду було видно замість демо-даних.
-const HISTORY_USE_STUB_FALLBACK = true;
-
-// Демо-список: відомі великі пожежі. Координати — приблизний центр, площа і загиблі — за відкритими джерелами,
-// округлено; там, де оцінки сильно різняться, це сказано в summary.
 const HISTORY_DEMO_FIRES = [
   {
     id: "peshtigo-1871", name: "Пештіго", country: "США, Вісконсин", start: "1871-10-08",
@@ -127,14 +98,13 @@ const HISTORY_DEMO_FIRES = [
   },
 ];
 
-// Головна функція: повертає список історичних пожеж (справжній або демо).
 async function fetchHistoricalFires() {
   try {
     const data = await getJson("/api/fires/history");
     if (!Array.isArray(data.fires)) throw new Error("Відповідь /api/fires/history без поля fires");
-    return { source: data.source || "", fires: data.fires, stub: false };
+    return { source: data.source || "", fires: data.fires, demo: false };
   } catch (err) {
-    if (!HISTORY_USE_STUB_FALLBACK) throw err;
-    return { source: "відкриті джерела", fires: HISTORY_DEMO_FIRES, stub: true };
+    if (!HISTORY_OFFLINE_DEMO) throw err;
+    return { source: "відкриті джерела", fires: HISTORY_DEMO_FIRES, demo: true };
   }
 }

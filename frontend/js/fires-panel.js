@@ -1,9 +1,3 @@
-// Пожежі NASA FIRMS: шар на карті (FireLayer з ../fires.js), легенда і панель «Активні пожежі».
-// Легенду з fires.js (файл Богдана) тут перемальовуємо в мові «Бачити тепло», дані й логіка ті самі.
-
-// ---------- легенда ----------
-// Число пожеж — головне (велике, докручується); під ним шкала: здалеку «мало — багато»,
-// зблизька чотири класи потужності точками, як на карті. Окремий рядок — вітер, коли він увімкнений.
 FireLegend.include({
   onAdd() {
     const div = L.DomUtil.create("div", "fire-legend");
@@ -83,9 +77,9 @@ const fireLegend = new FireLegend().addTo(map);
 layersControl.addOverlay(fireLayer, "Пожежі (NASA FIRMS)");
 fireLegend.setMode(fireLayer.getMode());
 fireLayer.on("modechange", (event) => fireLegend.setMode(event.mode));
-let firesInfo = null; // last /api/fires response without the rows
+let firesInfo = null;
 const fireSettings = { days: 1, includeLow: false };
-let firesRequestId = 0; // ignore answers to outdated requests (user clicked another period meanwhile)
+let firesRequestId = 0;
 
 const firesEl = {
   panel: document.getElementById("fires-panel"),
@@ -103,7 +97,6 @@ function periodName(days) {
   return days === 1 ? "24 год" : `${days} дні`;
 }
 
-// Рахуємо точки супутника, а не пожежі: одна пожежа може мати багато точок.
 function firesWord(n) {
   const mod10 = n % 10;
   const mod100 = n % 100;
@@ -112,7 +105,6 @@ function firesWord(n) {
   return "точок вогню";
 }
 
-// Рядки класів потужності будуємо один раз; далі змінюємо лише масштаб смужки і число.
 firesEl.classes.innerHTML = FRP_CLASSES.map((c, i) => `
   <div class="class-bar" title="${escapeHtml(c.label)}">
     <span class="fire-dot" data-class="${i + 1}"></span>
@@ -159,7 +151,6 @@ async function loadFires() {
   }
 }
 
-// Numbers for the visible part of the map: total, by power class, the strongest fire.
 function updateFireStats() {
   const stats = fireLayer.statsInView();
   FS.motion.countTo(firesEl.view, stats.count);
@@ -193,7 +184,6 @@ function flyToStrongest(fire) {
   map.once("moveend", () => showPoint(fire.lat, fire.lon, fire));
 }
 
-// Period buttons
 firesEl.period.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-days]");
   if (!button || button.classList.contains("active")) return;
@@ -206,13 +196,11 @@ firesEl.period.addEventListener("click", (event) => {
 });
 firesEl.period.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.classList.contains("active"))));
 
-// Low-confidence filter
 firesEl.low.addEventListener("change", () => {
   fireSettings.includeLow = firesEl.low.checked;
   loadFires();
 });
 
-// Show / hide the layer. The checkbox, the dock and the legend stay in sync.
 firesEl.visible.addEventListener("change", () => {
   if (firesEl.visible.checked) map.addLayer(fireLayer);
   else map.removeLayer(fireLayer);
@@ -226,7 +214,6 @@ map.on("layeradd layerremove", (event) => {
 
 loadFires();
 
-// Pointer cursor when hovering a fire (checked at most once per animation frame).
 let hoverFrame = null;
 map.on("mousemove", (event) => {
   if (hoverFrame || !map.hasLayer(fireLayer)) return;

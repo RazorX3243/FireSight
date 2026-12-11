@@ -1,9 +1,3 @@
-"""Reliability: when Open-Meteo or NASA is down, the server answers with the last good data.
-
-Run from the project folder:  backend\\.venv\\Scripts\\python.exe -m unittest discover -s backend
-No network: the outside services are replaced with fakes.
-"""
-
 import asyncio
 import os
 import tempfile
@@ -13,8 +7,8 @@ from pathlib import Path
 
 os.environ["THERMA_NO_WARMUP"] = "1"
 
-import main  # noqa: E402
-from fastapi import HTTPException  # noqa: E402
+import main
+from fastapi import HTTPException
 
 
 def down(*args, **kwargs):
@@ -35,14 +29,12 @@ class FallbackTest(unittest.TestCase):
         main.fetch_json = ok
         fresh = asyncio.run(main.weather(lat=50.45, lon=30.52))
         self.assertNotIn("stale", fresh)
-        # The cached value expires, then Open-Meteo goes down.
         key = "weather:50.45:30.52"
         main.cache._data[key] = (time.time() - 60, main.cache._data[key][1])
         main.fetch_json = down
         old = asyncio.run(main.weather(lat=50.45, lon=30.52))
         self.assertTrue(old["stale"])
         self.assertEqual(old["temperature"], 21.5)
-        # Somewhere we never had data: a clear error, not made-up weather.
         with self.assertRaises(HTTPException):
             asyncio.run(main.weather(lat=10.0, lon=10.0))
 
@@ -58,7 +50,7 @@ class FallbackTest(unittest.TestCase):
         main.RETRY_DELAYS = (0, 0)
         try:
             self.assertEqual(asyncio.run(self.real_fetch("https://api.open-meteo.com/v1/forecast", {})), {"ok": True})
-            self.assertEqual(len(calls), 3)  # two 503s, then success
+            self.assertEqual(len(calls), 3)
             calls.clear()
             handler_fails = lambda request: main.httpx.Response(503)
             main.httpx.AsyncClient = lambda **kw: real_client(transport=main.httpx.MockTransport(handler_fails), **kw)
@@ -83,7 +75,7 @@ class FallbackTest(unittest.TestCase):
             real_dir, main.FIRMS_DISK_DIR = main.FIRMS_DISK_DIR, Path(tmp)
             try:
                 main._firms_to_disk("TEST", 2, csv)
-                main._fires_cache.clear()  # a fresh server: nothing in memory
+                main._fires_cache.clear()
 
                 class Broken:
                     def __init__(self, *a, **k): pass

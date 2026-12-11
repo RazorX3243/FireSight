@@ -1,17 +1,9 @@
-"""Tests for the FWI risk module. Run from the project folder:
-
-    backend\\.venv\\Scripts\\python.exe -m unittest discover -s backend -v
-"""
-
 import unittest
 
 import risk
 
 
 class ReferenceDay(unittest.TestCase):
-    """First day of the standard FWI test data set (Van Wagner & Pickett 1985,
-    also used by the cffdrs package): 13 April, latitude 45.98 N, start-up codes,
-    T = 17 °C, RH = 42 %, wind = 25 km/h, no rain."""
 
     def setUp(self):
         self.ffmc = risk.ffmc(17, 42, 25, 0, risk.FFMC_START)
@@ -46,10 +38,10 @@ class Behaviour(unittest.TestCase):
 
     def test_index_mapping_matches_effis_classes(self):
         self.assertEqual(risk.fwi_to_index(0), 0)
-        self.assertEqual(risk.fwi_to_index(11.2), 20)   # low -> moderate
-        self.assertEqual(risk.fwi_to_index(21.3), 40)   # moderate -> high
-        self.assertEqual(risk.fwi_to_index(38.0), 60)   # high -> very high
-        self.assertEqual(risk.fwi_to_index(50.0), 80)   # very high -> extreme
+        self.assertEqual(risk.fwi_to_index(11.2), 20)
+        self.assertEqual(risk.fwi_to_index(21.3), 40)
+        self.assertEqual(risk.fwi_to_index(38.0), 60)
+        self.assertEqual(risk.fwi_to_index(50.0), 80)
         self.assertEqual(risk.fwi_to_index(500), 100)
         self.assertEqual(risk.index_level(19)[0], "low")
         self.assertEqual(risk.index_level(80)[0], "extreme")

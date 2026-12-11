@@ -1,7 +1,3 @@
-// Сторінка «Пожежі»: найбільші пожежі за добу — рейтинг рядками. Гілка C (DESIGN.md §8).
-// Кожен рядок показує склад пожежі: довжина смуги — кількість точок відносно першої,
-// сегменти — класи потужності («чорне тіло»). Клік по рядку відкриває сторінку пожежі.
-
 function firesPlural(n, one, few, many) {
   const m10 = n % 10, m100 = n % 100;
   if (m10 === 1 && m100 !== 11) return one;
@@ -19,7 +15,6 @@ function firesSkeletonHtml() {
   return `<span class="sr-only">Завантаження списку пожеж…</span>` + `<li class="sk-rank" aria-hidden="true"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></li>`.repeat(4);
 }
 
-// Однакові регіони (їх підписано за часовим поясом) розрізняємо координатами.
 function firesCoords(c) {
   const f = (v) => Math.abs(v).toFixed(1).replace(".", ",");
   return `${f(c.lat)}° ${c.lat < 0 ? "пд." : "пн."} ш., ${f(c.lon)}° ${c.lon < 0 ? "зх." : "сх."} д.`;
@@ -40,7 +35,6 @@ function firesRowHtml(c, n, maxCount, dup = false) {
   </a></li>`;
 }
 
-// Найбільша пожежа — знімком із супутника: точки вогню там, де їх бачив VIIRS.
 let firesFirstMap = null;
 function firesDrawFirst(c) {
   if (firesFirstMap) { firesFirstMap.remove(); firesFirstMap = null; }
@@ -72,7 +66,7 @@ async function renderFiresList() {
   const list = el.querySelector("#fires-rank");
 
   const ready = await Promise.race([whenFiresReady().then(() => true), new Promise((r) => setTimeout(() => r(false), 20000))]);
-  if (!document.body.contains(list)) return; // за цей час сторінку перемалювали
+  if (!document.body.contains(list)) return;
   list.removeAttribute("aria-busy");
   if (!ready) {
     list.innerHTML = `<li class="kraj-error" role="alert">Дані про пожежі не завантажились. Сервер NASA FIRMS може бути зайнятий.<button type="button" class="btn-quiet" id="fires-retry">Спробувати ще раз</button></li>`;

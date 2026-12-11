@@ -1,8 +1,3 @@
-/* Ризик, прогноз на 7 днів, шар ризику, симуляція і їхнє 3D. Власник — гілка B (yehor/design-risk).
-   Мова: рівень ризику = зразок зі штриховкою (.risk-swatch) + цифра 1–5 + назва. Великі числа — без кольору.
-   Кольори лише зі змінних base.css. Рух лише transform / opacity / clip-path / filter. */
-
-/* ================= спільне для панелей B ================= */
 .bp-head { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); margin-bottom: var(--s-3); }
 .bp-head h2 { margin: 0; }
 .bp-sub {
@@ -19,15 +14,12 @@
 }
 .bp-retry { margin-top: var(--s-1); }
 
-/* «вікно» сцени: 3D або 2D-запас */
 .bp-stage { position: relative; overflow: hidden; border-radius: var(--r-md); background: var(--sunk); isolation: isolate; }
 .bp-stage .stage-canvas, .bp-stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .bp-stage-note {
   position: absolute; left: var(--s-3); bottom: var(--s-2); z-index: 1; pointer-events: none;
   color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs);
 }
-
-/* ================= панель ризику ================= */
 
 .rp-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: var(--s-5); }
 .rp-score { display: flex; align-items: baseline; gap: var(--s-1); }
@@ -49,7 +41,6 @@
 .rp-when { margin-top: var(--s-3); color: var(--muted); font-size: var(--fs-sm); line-height: var(--lh-sm); min-height: var(--lh-sm); }
 .rp-when b { color: var(--text); font-weight: 600; }
 
-/* шкала: п'ять відрізків-зразків, маркер їде */
 .rp-scale { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; height: 12px; margin-top: var(--s-5); }
 .rp-scale .risk-swatch {
   width: auto; height: 100%; border-radius: 2px; transform-origin: bottom; opacity: 0.5;
@@ -67,7 +58,6 @@
 .rp-ticks span:last-child { transform: translateX(-100%); }
 .rp-fwi { margin-top: var(--s-3); }
 
-/* чинники */
 .rp-factors { display: grid; gap: var(--s-3); margin: 0; padding: 0; list-style: none; }
 .rp-factor { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1) var(--s-2); font-size: var(--fs-sm); line-height: var(--lh-sm); }
 .rp-factor-value { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -77,7 +67,6 @@
   transition: transform var(--d-panel) var(--ease-out);
 }
 
-/* 7 днів: стовпчики-зразки ростуть від основи, вибраний день піднімається */
 .rp-week { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--s-1); }
 .rp-week-guides { position: absolute; left: 0; right: 0; top: 20px; height: 96px; pointer-events: none; }
 .rp-week-guides i { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--line); }
@@ -108,19 +97,16 @@
 }
 .rp-week-hint { margin-top: var(--s-3); }
 
-/* скелет панелі ризику (перше завантаження) */
 .rp-skel { display: grid; gap: var(--s-3); }
 .rp-skel .skeleton:nth-child(1) { height: 136px; border-radius: var(--r-md); }
 .rp-skel .skeleton:nth-child(2) { height: 64px; width: 70%; }
 .rp-skel .skeleton:nth-child(3) { height: 12px; }
 .rp-skel .skeleton:nth-child(4) { height: 120px; }
 
-/* ================= повзунок прогнозу на карті ================= */
 .forecast-control {
   width: 400px; padding: var(--s-3);
   background: var(--surface); color: var(--text); border-radius: var(--r-md); box-shadow: var(--shadow-float);
 }
-/* дата на всю ширину; «ризик у точці» — другим рядком під нею, щоб дата не обрізалася */
 .fc-head { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: var(--s-3); margin-bottom: var(--s-3); }
 .fc-head .fc-play { grid-row: span 2; }
 .fc-play, .sim-play {
@@ -141,7 +127,6 @@
 .fc-where { grid-column: 2; color: var(--muted); font-size: var(--fs-xs); line-height: 1.2; }
 .fc-where:empty { display: none; }
 
-/* стрічка з 7 кадрів; темний кадр — вибраний день, він переїжджає трансформом */
 .fc-strip { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-radius: var(--r-sm); background: var(--sunk); }
 .fc-frame {
   position: absolute; top: 0; bottom: 0; left: 0; width: calc(100% / 7); overflow: hidden;
@@ -165,7 +150,6 @@
 @media (hover: hover) and (pointer: fine) { .fc-tick:not([aria-pressed="true"]):hover .fc-num { color: var(--text); } .fc-tick:hover { color: var(--text); } }
 .fc-tick:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-sm); }
 
-/* ================= легенда шару ризику ================= */
 .risk-legend {
   width: 252px; padding: var(--s-3) var(--s-4);
   background: var(--surface); color: var(--text); border-radius: var(--r-md); box-shadow: var(--shadow-float);
@@ -183,13 +167,11 @@
 .risk-overlay { transition: opacity 420ms linear; }
 .risk-overlay.is-cinema { transition-duration: 700ms; }
 
-/* ================= симуляція ================= */
 .sim-popup-wrap .leaflet-popup-content { margin: var(--s-3) var(--s-4); }
 .sim-popup { text-align: center; }
 .sim-popup-inline { margin-top: var(--s-3); }
 .sim-popup-hint { margin-top: var(--s-2); color: var(--muted); font-size: var(--fs-xs); }
 
-/* точка займання: хрестик і кільце, що розходиться */
 .sim-ignition { position: relative; }
 .sim-ignition::before, .sim-ignition::after {
   content: ""; position: absolute; left: 50%; top: 50%; width: 2px; height: 22px; margin: -11px 0 0 -1px;
@@ -217,7 +199,6 @@
 .sim-meta { color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-xs); margin-bottom: var(--s-3); font-variant-numeric: tabular-nums; }
 .sim-hours { margin-bottom: var(--s-4); }
 
-/* плеєр: кнопка, велика година, доріжка */
 .sim-player { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s-3); }
 .sim-clock { display: flex; align-items: baseline; gap: var(--s-2); }
 .sim-clock b {
@@ -263,7 +244,6 @@
 .sim-actions { display: flex; gap: var(--s-2); }
 .sim-actions .btn-quiet { flex: 1; }
 
-/* ================= телефон ================= */
 @media (max-width: 800px) {
   .risk-legend { width: auto; padding: var(--s-2) var(--s-3); }
   .rl-title { margin-bottom: var(--s-1); }
@@ -280,7 +260,6 @@
   .rp-score-num { font-size: 4.5rem; }
 }
 
-/* ================= менше руху ================= */
 @media (prefers-reduced-motion: reduce) {
   .rp-scale .risk-swatch, .rp-marker-track, .rp-factor-bar > span, .rp-day-col, .rp-day-col .risk-swatch,
   .fc-frame { transition: none; }
@@ -290,9 +269,7 @@
   .risk-overlay { transition: opacity var(--d-fast) linear; }
 }
 
-/* Над картою — одна картка внизу зліва: тиждень прогнозу і лічильник пожеж зливаються в один блок */
 .leaflet-bottom.leaflet-left .forecast-control { margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .leaflet-bottom.leaflet-left .forecast-control + .fire-legend { margin-top: 0; width: 400px; border-top-left-radius: 0; border-top-right-radius: 0; }
 .leaflet-bottom.leaflet-left .forecast-control + .fire-legend .fl-body { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); align-items: end; }
-/* легенда ризику компактніша: діапазони — у підказці */
 @media (min-width: 801px) { .risk-legend .rl-range { display: none; } .risk-legend { width: 200px; } }

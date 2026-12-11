@@ -1,11 +1,3 @@
-// Панель керування картою («пульт»): шари, підкладка, фільтри, зум.
-//
-// Шари — «Пожежі», «Ризик», «Історія», «Вітер». Кожен модуль шару реєструє себе одним викликом:
-//   registerMapLayer("risk", riskLayer, { visible: false });
-// де riskLayer — будь-який шар Leaflet. Поки шар не зареєстровано, його кнопка неактивна.
-// Підкладка — «Супутник» (типова), «Темна», «Звичайна» (setBaseLayer з js/map.js).
-// Інші контролі (кнопка «Фільтри») додаються в пульт через mapDock.add(element).
-
 const MAP_LAYER_SLOTS = [
   { key: "fires", label: "Пожежі", icon: "flame", pendingTitle: "Шар пожеж NASA FIRMS ще не підключено" },
   { key: "risk", label: "Ризик", icon: "thermo", pendingTitle: "Шар ризику ще не підключено" },
@@ -13,7 +5,7 @@ const MAP_LAYER_SLOTS = [
   { key: "wind", label: "Вітер", icon: "wind", pendingTitle: "Шар вітру ще не підключено" },
 ];
 
-const mapLayers = {}; // key -> шар Leaflet
+const mapLayers = {};
 const layerButtons = {};
 
 const MapDock = L.Control.extend({
@@ -60,7 +52,7 @@ const MapDock = L.Control.extend({
       if (!opt) return;
       setBaseLayer(opt.dataset.base);
       openBase(false);
-      if (e.detail === 0) baseBtn.focus(); // з клавіатури фокус повертається на кнопку
+      if (e.detail === 0) baseBtn.focus();
     });
     document.addEventListener("click", (e) => { if (!box.contains(e.target)) openBase(false); });
     box.addEventListener("keydown", (e) => { if (e.key === "Escape" && !basePop.hidden) { openBase(false); baseBtn.focus(); } });
@@ -77,7 +69,6 @@ const MapDock = L.Control.extend({
     this._row = box.querySelector(".dock-row");
     return box;
   },
-  // Додати кнопку/панель іншого модуля в рядок пульта (поруч із підкладкою).
   add(el) { this._row.appendChild(el); return this; },
 });
 
@@ -106,7 +97,6 @@ function toggleMapLayer(key) {
   else layer.addTo(map);
 }
 
-// Зум: свої кнопки з іконками (лінія 1.5 px), як усе інше.
 L.control.zoom({
   position: "topleft",
   zoomInText: FS.icon("plus"), zoomInTitle: "Наблизити",
@@ -115,10 +105,8 @@ L.control.zoom({
 
 const mapDock = new MapDock().addTo(map);
 
-// Шар пожеж Богдана (fires.js / fires-panel.js) уже на карті; кнопка, галочка в панелі і пульт синхронні.
 registerMapLayer("fires", fireLayer);
 
-// Координати під курсором — як підпис до знімка супутника (лише миша, не телефон).
 const CoordsReadout = L.Control.extend({
   options: { position: "bottomright" },
   onAdd() {

@@ -1,8 +1,5 @@
-// Шар «Історія» на карті: відомі великі пожежі минулого — маркер у центрі, контур (або коло тієї ж площі) згарища,
-// картка з подробицями по кліку і легенда з фільтром за роками. Дані — з history-data.js (бекенд або демо-список).
-
-const HISTORY_COLOR = FS.color("scar"); // колір згарища (DESIGN.md §2): темний, тож не плутається зі світлими точками вогню
-const KYIV_AREA_KM2 = 839;       // для порівняння «скільки це Києвів»
+const HISTORY_COLOR = FS.color("scar");
+const KYIV_AREA_KM2 = 839;
 
 const HISTORY_PERIODS = [
   { key: "all",    label: "Усі",       test: () => true },
@@ -12,15 +9,14 @@ const HISTORY_PERIODS = [
 ];
 
 map.createPane("historyPane");
-map.getPane("historyPane").style.zIndex = 360;          // над шаром ризику (350), під симуляцією (380)
-map.getPane("historyPane").style.pointerEvents = "none"; // кліки по згарищу проходять на карту
+map.getPane("historyPane").style.zIndex = 360;
+map.getPane("historyPane").style.pointerEvents = "none";
 
 const AREA_STYLE = { pane: "historyPane", interactive: false, color: HISTORY_COLOR, weight: 1.5, dashArray: "4 4", fillColor: HISTORY_COLOR, fillOpacity: 0.12 };
 const AREA_STYLE_ACTIVE = { weight: 3, dashArray: null, fillOpacity: 0.25 };
 
 function historyYear(fire) { return Number(String(fire.start || "").slice(0, 4)) || null; }
 
-// Радіус маркера, пікселі: більше згарище — більший кружок (логарифмічно, щоб 900 га і 600 000 га обидва було видно).
 function historyMarkerRadius(areaHa) {
   const r = 4 + 2.2 * Math.log10(Math.max(1, areaHa / 100));
   return Math.min(14, Math.max(5, r));
@@ -48,7 +44,7 @@ function kyivComparison(areaKm2) {
   return `${pct < 1 ? "<1" : Math.round(pct)} % площі Києва`;
 }
 
-function historyPopupHtml(fire, stub) {
+function historyPopupHtml(fire, demo) {
   const areaKm2 = fire.area_ha / 100;
   const dates = [formatHistoryDate(fire.start), fire.end ? formatHistoryDate(fire.end) : ""].filter(Boolean).join(" — ");
   const deaths = fire.deaths === null || fire.deaths === undefined ? "немає даних" : formatNumber(fire.deaths);
@@ -66,12 +62,10 @@ function historyPopupHtml(fire, stub) {
       ${fire.summary ? `<p class="history-popup-summary">${escapeHtml(fire.summary)}</p>` : ""}
       <div class="history-popup-foot">
         <button type="button" class="history-zoom-btn">Наблизити</button>
-        ${stub ? `<span class="history-popup-stub" >з відкритих джерел, округлено</span>` : ""}
+        ${demo ? `<span class="history-popup-note">з відкритих джерел, округлено</span>` : ""}
       </div>
     </div>`;
 }
-
-// ---------- легенда з фільтром ----------
 
 const HistoryLegendControl = L.Control.extend({
   options: { position: "topleft" },
@@ -95,25 +89,23 @@ const HistoryLegendControl = L.Control.extend({
     this.box = box;
     return box;
   },
-  update(period, shown, total, source, stub) {
+  update(period, shown, total, source, demo) {
     if (!this.box) return;
     this.box.querySelectorAll(".history-chip").forEach((chip) =>
       chip.classList.toggle("is-selected", chip.dataset.period === period));
     const sourceEl = this.box.querySelector(".history-legend-source");
     sourceEl.textContent = source ? `· ${source}` : "";
-    sourceEl.title = stub ? "Площу й кількість загиблих узято з відкритих джерел і округлено" : "";
+    sourceEl.title = demo ? "Площу й кількість загиблих узято з відкритих джерел і округлено" : "";
     this.box.querySelector(".history-legend-count").textContent =
       total === null ? "Завантаження…" : `Показано ${shown} з ${total}. Клікніть на кружок, щоб дізнатися більше.`;
   },
 });
 
-// ---------- сам шар ----------
-
 const HistoryLayer = L.LayerGroup.extend({
   initialize() {
     L.LayerGroup.prototype.initialize.call(this);
     this.period = "all";
-    this.data = null;      // { source, fires, stub }
+    this.data = null;
     this.loading = null;
     this.legend = new HistoryLegendControl();
     this.legend.onPeriod = (period) => { this.period = period; this.render(); };
@@ -151,9 +143,9 @@ const HistoryLayer = L.LayerGroup.extend({
     const period = HISTORY_PERIODS.find((p) => p.key === this.period) || HISTORY_PERIODS[0];
     const fires = this.data.fires
       .filter((f) => Number.isFinite(f.lat) && Number.isFinite(f.lon) && period.test(historyYear(f)))
-      .sort((a, b) => b.area_ha - a.area_ha); // малі маркери — зверху, щоб їх можна було клікнути
+      .sort((a, b) => b.area_ha - a.area_ha);
     for (const fire of fires) this.addFire(fire);
-    this.legend.update(this.period, fires.length, this.data.fires.length, this.data.source, this.data.stub);
+    this.legend.update(this.period, fires.length, this.data.fires.length, this.data.source, this.data.demo);
   },
 
   addFire(fire) {
@@ -168,21 +160,18 @@ const HistoryLayer = L.LayerGroup.extend({
       weight: 1.5,
       fillColor: HISTORY_COLOR,
       fillOpacity: 0.9,
-      bubblingMouseEvents: false, // клік по маркеру не має відкривати вікно «Що, якщо загориться тут?»
+      bubblingMouseEvents: false,
     });
     const year = historyYear(fire);
     marker.bindTooltip(`${escapeHtml(fire.name)}${year ? `, ${year}` : ""}`, { direction: "top", offset: [0, -6] });
 
     const box = document.createElement("div");
-    box.innerHTML = historyPopupHtml(fire, this.data.stub);
+    box.innerHTML = historyPopupHtml(fire, this.data.demo);
     box.querySelector(".history-zoom-btn").addEventListener("click", () => {
       const bounds = area.getBounds();
       map.flyToBounds(bounds.pad(0.4), { maxZoom: 11, duration: 1.2 });
     });
     const popup = L.popup({ className: "history-popup-wrap", maxWidth: 280, minWidth: 240, autoPanPadding: [40, 40] }).setContent(box);
-    // Легенда стоїть у лівому верхньому куті: відсуваємо карту так, щоб картка не ховалася під нею.
-    // Обробник додано до bindPopup, тож він спрацьовує раніше, ніж картка відкриється.
-    // На вузькому екрані місця немає: картку не відсуваємо, а легенду ховаємо, поки картка відкрита (див. style.css).
     marker.on("click", () => {
       const mapWidth = map.getSize().x;
       const legendWidth = this.legend.box && mapWidth >= 600 ? this.legend.box.offsetWidth : 0;

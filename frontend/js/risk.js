@@ -1,19 +1,9 @@
-// Панель «Ризик пожежі»: після кліку по карті або по пожежі показує індекс 0–100, рівень 1–5, чинники і тиждень.
-//
-// Мова панелі (DESIGN.md §2.3, §6 п. 6–7):
-// - велике число без кольору; рівень — зразок зі штриховкою + цифра + назва;
-// - шкала з п'яти відрізків, маркер їде з --ease-in-out, цифра рівня «перегортається»;
-// - 7 днів — стовпчики-зразки, що ростуть від основи з нерівним stagger; вибраний день піднімається;
-// - вибір дня (тут, на графіку, або повзунком на карті) міняє велике число, шкалу і лісок угорі.
-// Каркас панелі будується один раз, далі лише оновлюються значення — тому все може плавно переходити.
-
 const riskPanel = document.getElementById("risk-panel");
-let riskRequestId = 0;  // щоб відповідь на старий клік не перезаписала новішу
-let riskData = null;    // останні дані (нормалізовані)
-let riskPoint = null;   // { lat, lon } — для «Спробувати ще»
-let riskView = null;    // посилання на вузли каркаса
+let riskRequestId = 0;
+let riskData = null;
+let riskPoint = null;
+let riskView = null;
 
-// Модуль 3D симуляції (sim-3d.js) підключаються лише тоді, коли вперше потрібні.
 const scriptsLoading = new Map();
 function loadScriptOnce(src) {
   if (!scriptsLoading.has(src)) {
@@ -63,8 +53,6 @@ function renderRiskMessage(title, text, retry = false) {
     </div></div>`;
   FS.motion.scanIn(riskPanel.querySelector(".bp-body"));
 }
-
-// ---------- каркас ----------
 
 function buildRiskView() {
   const segments = RISK_LEVELS.map((l, i) => `<span class="risk-swatch" data-level="${i + 1}"></span>`).join("");
@@ -123,9 +111,6 @@ function buildRiskView() {
   FS.motion.scanIn(riskPanel.querySelector(".bp-body"), { duration: FS.motion.ms("--d-panel") });
 }
 
-// ---------- оновлення значень ----------
-
-// Цифра рівня «перегортається»: стара йде вгору (або вниз), нова приходить з протилежного боку.
 function flipDigit(box, value, direction) {
   const old = box.querySelector("span:last-child");
   if (old && old.textContent === String(value)) return;
@@ -147,7 +132,6 @@ function dayLabel(index, date) {
   return { short: WEEKDAYS[d.getDay()], long };
 }
 
-// Що показує «герой» панелі: вибраний день прогнозу або «зараз».
 function riskShownDay() {
   const day = getForecastDay();
   const f = riskData.forecast[day];
@@ -175,7 +159,7 @@ function updateRiskHero() {
 
 function updateRiskView(risk) {
   const v = riskView;
-  v.demo.hidden = !risk.stub;
+  v.demo.hidden = !risk.demo;
 
   if (risk.fwi) {
     v.fwi.hidden = false;
@@ -183,7 +167,6 @@ function updateRiskView(risk) {
     v.fwi.title = `FFMC ${risk.fwi.ffmc} · DMC ${risk.fwi.dmc} · DC ${risk.fwi.dc} · ISI ${risk.fwi.isi} · BUI ${risk.fwi.bui}`;
   } else v.fwi.hidden = true;
 
-  // Чинники: смужки дорісають по черзі.
   const delays = FS.motion.stagger(v.factors, { step: 30, max: 160 });
   v.factors.forEach((row, i) => {
     const f = RISK_FACTORS[i];
@@ -197,7 +180,6 @@ function updateRiskView(risk) {
     bar.style.transform = `scaleX(${impact.toFixed(3)})`;
   });
 
-  // Тиждень: стовпчики ростуть від основи з нерівним stagger (з нуля або від попередньої точки).
   const forecast = risk.forecast || [];
   const dayDelays = FS.motion.stagger(v.days, { step: 34, max: 240 });
   v.days.forEach((btn, i) => {
@@ -231,15 +213,12 @@ onForecastDayChange((day) => {
   updateRiskHero();
 });
 
-// ---------- події ----------
-
 riskPanel.addEventListener("click", (event) => {
   const day = event.target.closest(".rp-day");
   if (day) return setForecastDay(day.dataset.day);
   if (event.target.closest('[data-action="retry"]') && riskPoint) loadRisk(riskPoint.lat, riskPoint.lon);
 });
 
-// Стрілки ліворуч/праворуч — між днями тижня.
 riskPanel.addEventListener("keydown", (event) => {
   if (!event.target.closest(".rp-day") || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
   event.preventDefault();
@@ -253,7 +232,6 @@ riskPanel.addEventListener("keydown", (event) => {
 async function loadRisk(lat, lon) {
   const requestId = ++riskRequestId;
   riskPoint = { lat, lon };
-  // Є дані — лишаємо їх приглушеними, поки летить новий запит (без стрибка розмітки). Немає — скелет.
   if (riskView) riskPanel.classList.add("is-busy");
   else renderRiskSkeleton();
   try {
@@ -269,7 +247,6 @@ async function loadRisk(lat, lon) {
     if (fresh) buildRiskView();
     riskData = risk;
     window.fsForecastPaintRisk?.();
-    // Новий каркас: дати браузеру намалювати «нульовий» стан, щоб стовпчики й смужки виросли.
     if (fresh) requestAnimationFrame(() => requestAnimationFrame(() => { if (riskData === risk) updateRiskView(risk); }));
     else updateRiskView(risk);
   } catch (err) {
@@ -280,7 +257,6 @@ async function loadRisk(lat, lon) {
   }
 }
 
-// Точку обирає weather.js (клік по карті або по пожежі), тут лише слухаємо.
 onPointSelected(({ lat, lon }) => loadRisk(lat, lon));
 
 renderRiskEmpty();

@@ -1,8 +1,3 @@
-// «Історія»: великі пожежі минулого як оповідь скролом. Гілка D (DESIGN.md §6 п.15).
-// Праворуч прилипає мірило: темне коло — реальна площа згарища, пунктир позначає Київ у тому самому масштабі.
-// Пожежі йдуть від меншої до більшої; кожна попередня лишається тонким кільцем усередині наступної,
-// як річні кільця на зрізі дерева, — ліс пам'ятає.
-
 let historyRun = null;
 const HIST_FEATURED = ["lahaina-2023", "chornobyl-2020", "black-saturday-2009", "gospers-mountain-2019"];
 
@@ -25,7 +20,6 @@ async function renderHistoryList() {
     return;
   }
   const all = historyList.fires.filter((f) => f.area_ha > 0).sort((a, b) => a.area_ha - b.area_ha);
-  // Чотири пожежі розгорнуто (від меншої до більшої), решта — коротким списком від нових до старих.
   const picked = all.filter((f) => HIST_FEATURED.includes(f.id));
   const fires = picked.length ? picked : all.slice(-4);
   const rest = all.filter((f) => !fires.includes(f)).sort((a, b) => String(b.start).localeCompare(String(a.start)));
@@ -42,7 +36,7 @@ async function renderHistoryList() {
       <header class="hist-intro">
         <h1>Великі пожежі минулого</h1>
         <p class="lead">Темне коло показує площу згарища, пунктир позначає Київ у тому самому масштабі.</p>
-        ${historyList.stub ? `<p class="note-demo">Дані з відкритих джерел, округлено</p>` : ""}
+        ${historyList.demo ? `<p class="note-demo">Дані з відкритих джерел, округлено</p>` : ""}
       </header>
         <ol class="hist-list">
           ${fires.map((f, i) => {
@@ -92,13 +86,12 @@ async function renderHistoryList() {
   const entries = [...el.querySelectorAll(".hist-entry")];
   const reduced = FS.motion.reduced;
 
-  // Мірило: радіус і масштаб доганяють ціль (масштаб «відлітає», коли пожежа більша за Київ).
   const run = (historyRun = { cur: -1, r: 0, u: 90 / rKyiv, tr: 0, tu: 90 / rKyiv, raf: 0, last: 0 });
   const draw = () => {
     disk.setAttribute("r", (run.r * run.u).toFixed(2));
     kyiv.setAttribute("r", (rKyiv * run.u).toFixed(2));
     kyivLabel.setAttribute("y", (-rKyiv * run.u - 4).toFixed(1));
-    svg.classList.toggle("is-over", run.r > rKyiv * 1.05); // пожежа накрила Київ: контур і підпис світлі
+    svg.classList.toggle("is-over", run.r > rKyiv * 1.05);
     kyivLabel.style.opacity = rKyiv * run.u > 6 ? "1" : "0";
     ringEls.forEach((c, i) => {
       const on = i < run.cur;
@@ -135,7 +128,6 @@ async function renderHistoryList() {
 
   FS.motion.scanIn(el.querySelector(".hist-intro h1"), { duration: 900 });
   FS.motion.scanIn(el.querySelector(".hist-intro .lead"), { duration: 700, delay: 200 });
-  // Записи проявляються сканом, коли доходять до екрана (один раз).
   const seen = new IntersectionObserver((list) => {
     for (const e of list) if (e.isIntersecting) { e.target.classList.remove("is-pre"); FS.motion.scanIn(e.target, { duration: 700 }); seen.unobserve(e.target); }
   }, { root: mobile ? null : pagesRoot, rootMargin: "0px" });

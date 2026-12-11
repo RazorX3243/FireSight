@@ -18,3 +18,5 @@ tools/_firms_cache/
 
 # остання відповідь NASA на випадок, якщо сервіс ляже (backend/main.py)
 backend/data/cache/
+
+.claude/

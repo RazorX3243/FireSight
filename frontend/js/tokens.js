@@ -1,7 +1,3 @@
-// Кольори з DESIGN.md для JS і canvas. Єдине джерело — CSS-змінні в css/base.css.
-// FS.color("fire-3") → "#ffb334". Canvas і Leaflet не розуміють var(), тож перетворюємо через піксель.
-// Тут же перефарбовуємо шкали з fires.js (файл Богдана) і risk-data.js у кольори палітри.
-
 window.FS = window.FS || {};
 
 (() => {
@@ -14,7 +10,6 @@ window.FS = window.FS || {};
     return getComputedStyle(document.documentElement).getPropertyValue(`--${name}`).trim();
   }
 
-  // Будь-який CSS-колір (oklch теж) → [r, g, b] у sRGB.
   function toRgb(css) {
     ctx.clearRect(0, 0, 1, 1);
     ctx.fillStyle = "#000";
@@ -34,7 +29,6 @@ window.FS = window.FS || {};
   FS.color = (name) => hex(FS.rgb(name));
   FS.rgba = (name, a) => { const [r, g, b] = FS.rgb(name); return `rgba(${r},${g},${b},${a})`; };
 
-  // Палітра етапу оповіді «Пожежі зсередини»: небо, земля, світло (DESIGN.md §2.5).
   FS.STORY_STAGES = ["alive", "drought", "fire", "ash", "regrow"];
   FS.storyStage = (stage) => ({
     sky: FS.color(`story-${stage}-sky`),
@@ -42,11 +36,9 @@ window.FS = window.FS || {};
     light: FS.color(`story-${stage}-light`),
   });
 
-  // Потужність пожеж: «чорне тіло» замість старої веселки.
   if (typeof FRP_CLASSES !== "undefined") FRP_CLASSES.forEach((c, i) => { c.color = FS.color(`fire-${i + 1}`); });
 })();
 
-// Викликається одразу після js/risk-data.js (див. index.html).
 function applyRiskTokens() {
   RISK_LEVELS.forEach((l, i) => { l.color = FS.color(`risk-${i + 1}`); });
   RISK_GRADIENT_STOPS.splice(0, RISK_GRADIENT_STOPS.length,

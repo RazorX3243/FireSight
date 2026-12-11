@@ -1,26 +1,15 @@
-// Одна пожежа = кілька точок. Супутник VIIRS бачить Землю «пікселями» 375 × 375 м і
-// позначає кожен піксель, де горить. Велика пожежа займає багато сусідніх пікселів,
-// тому на карті це купка точок. Тут ми об'єднуємо точки, що лежать ближче ніж
-// FIRE_JOIN_KM одна до одної, в одну пожежу і малюємо її область (контур), коли карту наближено.
-// Самі точки лишаються там, де їх побачив супутник.
-
-const FIRE_JOIN_KM = 0.8;          // сусідні пікселі (375 м) + невеликий запас
-const FIRE_AREAS_FROM_ZOOM = 6.5;  // з якого зуму показувати області пожеж
+const FIRE_JOIN_KM = 0.8;
+const FIRE_AREAS_FROM_ZOOM = 6.5;
 const VIIRS_PIXEL_KM2 = 0.375 * 0.375;
-const FIRE_STRONG_SINGLE_MW = 20;  // одиночна точка, сильніша за це, — теж справжня пожежа
+const FIRE_STRONG_SINGLE_MW = 20;
 
-// Три групи точок:
-//   0 — «Пожежі»: 2+ точки поруч або одна дуже сильна. Видно завжди.
-//   1 — «Ймовірні невеликі»: одиночна точка з нормальною/високою достовірністю. Блідіше, типово видно.
-//   2 — «Сумнівні»: одиночна з низькою достовірністю (може бути не вогонь). Типово сховані.
 const FIRE_FILTER = {
   small: true, doubtful: false,
-  classes: [true, true, true, true], // класи потужності FRP_CLASSES
-  daynight: "all",                    // "all" | "day" | "night"
-  maxAgeH: 0,                         // 0 — будь-які, інакше лише свіжіші за стільки годин
+  classes: [true, true, true, true],
+  daynight: "all",
+  maxAgeH: 0,
 };
 
-// Опукла оболонка точок (алгоритм «монотонного ланцюжка»): points = [[x, y], ...]
 function convexHull(points) {
   if (points.length < 3) return points.slice();
   const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -49,7 +38,6 @@ FireLayer.include({
     this._redraw();
   },
 
-  // Пожежа як об'єкт + дані про всю пожежу (групу точок), до якої вона належить.
   getFire(index) {
     const fire = fireGetFireOriginal.call(this, index);
     const c = this._clusters && this._clusters[this._clusterOf[index]];
@@ -58,7 +46,6 @@ FireLayer.include({
     return fire;
   },
 
-  // Групуємо точки: сітка ~1 км + «об'єднання множин» (union-find).
   _buildClusters() {
     const n = this._count;
     const lat = new Float64Array(n);
@@ -74,7 +61,7 @@ FireLayer.include({
       return i;
     };
 
-    const CELL = 0.01; // ° ≈ 1.1 км по широті
+    const CELL = 0.01;
     const cells = new Map();
     const key = (a, b) => a * 100000 + b;
     for (let i = 0; i < n; i++) {
@@ -87,7 +74,7 @@ FireLayer.include({
       const ci = Math.floor(lat[i] / CELL);
       const cj = Math.floor(lon[i] / CELL);
       const cos = Math.cos((lat[i] * Math.PI) / 180);
-      const spanJ = Math.ceil(FIRE_JOIN_KM / (111.32 * Math.max(cos, 0.05) * CELL)); // ближче до полюсів градус довготи коротший
+      const spanJ = Math.ceil(FIRE_JOIN_KM / (111.32 * Math.max(cos, 0.05) * CELL));
       for (let di = -1; di <= 1; di++) {
         for (let dj = -spanJ; dj <= spanJ; dj++) {
           const list = cells.get(key(ci + di, cj + dj));
@@ -106,7 +93,6 @@ FireLayer.include({
       }
     }
 
-    // Збираємо групи
     const idOf = new Map();
     const clusters = [];
     this._clusterOf = new Int32Array(n);
@@ -139,7 +125,6 @@ FireLayer.include({
       c.lat = la / c.count;
       c.lon = lo / c.count;
       c.bbox = [minX, minY, maxX, maxY];
-      // Довжина пожежі: найбільша відстань між крайніми точками рамки, км
       const dLat = (this._unprojectLat(minY) - this._unprojectLat(maxY)) * 111.32;
       const dLon = ((maxX - minX) / 256) * 360 * 111.32 * Math.cos((c.lat * Math.PI) / 180);
       c.lengthKm = Math.hypot(dLat, dLon);
@@ -178,12 +163,10 @@ FireLayer.include({
     return (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / 256))) * 180) / Math.PI;
   },
 
-  // Малює області пожеж (до точок, тож точки лежать зверху).
   _drawAreas(ctx, view, dpr) {
     if (!this._multiClusters || view.zoom < FIRE_AREAS_FROM_ZOOM) return;
     const fade = Math.min(1, (view.zoom - FIRE_AREAS_FROM_ZOOM) / 1.2);
     const s = view.scale;
-    // Поле навколо точок: половина пікселя супутника (~190 м), але не менше 4 px на екрані
     const metersPerPx = 40075016.7 / (256 * s);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.lineJoin = "round";
@@ -201,19 +184,15 @@ FireLayer.include({
         if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
       });
       ctx.closePath();
-      // Область = оболонка + поле pad навколо (товста лінія з круглими кутами).
-      // 1) суцільний контур трохи ширший за область
       ctx.lineWidth = pad * 2 + 3;
       ctx.strokeStyle = rgba(rgb.map((v) => v + (255 - v) * 0.3), 0.95 * fade);
       ctx.stroke();
-      // 2) вирізаємо середину, лишається тонка лінія по краю
       ctx.globalCompositeOperation = "destination-out";
       ctx.lineWidth = pad * 2;
       ctx.strokeStyle = "#000";
       ctx.stroke();
       ctx.fillStyle = "#000";
       ctx.fill();
-      // 3) напівпрозора заливка
       ctx.globalCompositeOperation = "source-over";
       ctx.strokeStyle = rgba(rgb, 0.25 * fade);
       ctx.stroke();
@@ -223,10 +202,8 @@ FireLayer.include({
   },
 });
 
-// Картка пожежі: до даних точки додаємо підсумок по всій пожежі (групі точок).
 const firePopupHtmlOriginal = firePopupHtml;
 firePopupHtml = function (fire, sourceName) {
-  // Зразок кольору — як точка на карті (з облямівкою), а не плоска кулька.
   const html = firePopupHtmlOriginal(fire, sourceName)
     .replace(/<span class="dot" style="background:[^"]*"><\/span>/, `<span class="fire-dot" data-class="${frpClass(fire.frp) + 1}"></span>`);
   const c = fire.cluster;
@@ -250,8 +227,6 @@ firePopupHtml = function (fire, sourceName) {
   return html.replace("</table>", `${rows}</table>`);
 };
 
-// ---------- плаваюча кнопка «Фільтри» ----------
-// Усе, що можна відсіяти на карті, — в одній панелі, що відкривається кнопкою.
 const FireFilters = L.Control.extend({
   options: { position: "topright" },
   onAdd() {
@@ -280,7 +255,6 @@ const FireFilters = L.Control.extend({
 });
 
 document.addEventListener("DOMContentLoaded", () => {
-  // Кнопка живе в пульті карти (js/layers.js) поруч із підкладкою.
   const box = new FireFilters().onAdd(map);
   mapDock.add(box);
   const btn = box.querySelector(".fire-filters-btn");
@@ -289,7 +263,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const small = box.querySelector('[data-filter="small"]');
   const doubtful = box.querySelector('[data-filter="doubtful"]');
   const shown = box.querySelector(".ff-shown");
-  // «Враховувати низьку достовірність» тепер тут («Сумнівні»), у бічній панелі ховаємо.
   firesEl.low.closest("label").hidden = true;
 
   function openPanel(open) {
@@ -314,7 +287,6 @@ document.addEventListener("DOMContentLoaded", () => {
     small.checked = FIRE_FILTER.small;
     doubtful.checked = FIRE_FILTER.doubtful = firesEl.low.checked;
     box.querySelectorAll("[data-class]").forEach((c) => { c.checked = FIRE_FILTER.classes[c.dataset.class]; });
-    // скільки фільтрів відрізняються від типових
     const n = (FIRE_FILTER.maxAgeH ? 1 : 0) + (FIRE_FILTER.daynight !== "all" ? 1 : 0) +
       (FIRE_FILTER.classes.includes(false) ? 1 : 0) + (!FIRE_FILTER.small ? 1 : 0) + (FIRE_FILTER.doubtful ? 1 : 0);
     count.textContent = n;
@@ -329,7 +301,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   seg("days").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
-    firesEl.period.querySelector(`button[data-days="${b.dataset.v}"]`).click(); // та сама логіка, що в панелі
+    firesEl.period.querySelector(`button[data-days="${b.dataset.v}"]`).click();
     mark("days", b.dataset.v);
   });
   seg("age").addEventListener("click", (e) => {
@@ -344,7 +316,6 @@ document.addEventListener("DOMContentLoaded", () => {
     FIRE_FILTER.classes[c.dataset.class] = c.checked; apply();
   }));
   small.addEventListener("change", () => { FIRE_FILTER.small = small.checked; apply(); });
-  // Сумнівні точки бекенд віддає лише на прохання (include_low) — перезавантажуємо дані.
   doubtful.addEventListener("change", () => {
     FIRE_FILTER.doubtful = doubtful.checked;
     if (firesEl.low.checked !== doubtful.checked) {
@@ -359,7 +330,7 @@ document.addEventListener("DOMContentLoaded", () => {
     FIRE_FILTER.doubtful = false;
     apply();
   });
-  fireLayer.on("load", refresh); // якщо шар повідомляє про нові дані
-  setInterval(() => { if (!panel.hidden) refresh(); }, 3000); // дані могли перезавантажитись
+  fireLayer.on("load", refresh);
+  setInterval(() => { if (!panel.hidden) refresh(); }, 3000);
   refresh();
 });

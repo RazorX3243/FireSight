@@ -1,19 +1,11 @@
-// Клік по карті або по пожежі → приціл у точці, погода в бічній панелі і, для пожежі, вікно з деталями.
-// Рух (DESIGN.md §6, момент 3): у точці спалахує кільце, приціл «стискається» на ній,
-// а панель погоди розгортається з боку точки (FS.motion.growFrom). На телефоні шторка піднімається.
-
 const pointPanel = document.getElementById("point-panel");
 let pointMarker = null;
 let pointFlash = null;
 let weatherRequestId = 0;
 
-// Інші модулі (панель ризику, симуляція) дізнаються про вибрану точку через onPointSelected:
-//   onPointSelected(({ lat, lon, fire, popup }) => { ... });
-// fire — дані пожежі, якщо клікнули по ній (інакше null); popup — її вікно на карті.
 const pointListeners = [];
 function onPointSelected(listener) { pointListeners.push(listener); }
 
-// Кутики прицілу (як рамка кадру супутника) і точка в центрі.
 const PICK_ICON = L.divIcon({
   className: "pick-mark",
   iconSize: [44, 44],
@@ -24,7 +16,6 @@ const PICK_ICON = L.divIcon({
 });
 const FLASH_ICON = L.divIcon({ className: "pick-flash", iconSize: [12, 12], iconAnchor: [6, 6], html: "" });
 
-// Компас вітру: стрілка показує, КУДИ дме (метеорологічний напрямок — звідки).
 function windDial(direction) {
   const to = direction == null ? null : (direction + 180) % 360;
   return `<div class="wind-dial" aria-hidden="true">
@@ -60,12 +51,10 @@ function renderWeather(w) {
       <div class="cell"><div class="label">Пориви</div><div class="value">${fmt(w.wind_gusts, " км/год")}</div></div>
     </div>
     <p class="source-note">Open-Meteo · поточна погода</p>`;
-  // Температура докручується до значення (лише якщо число відоме).
   const t = pointPanel.querySelector(".temp-big");
   if (w.temperature != null) FS.motion.countTo(t, w.temperature, { duration: 500, format: (v) => `${v.toFixed(1)}°C` });
 }
 
-// «дме з південного заходу»
 function compassFrom(deg) {
   const names = ["півночі", "північного сходу", "сходу", "південного сходу", "півдня", "південного заходу", "заходу", "північного заходу"];
   return `з ${names[Math.round(((deg % 360) + 360) % 360 / 45) % 8]}`;
@@ -84,8 +73,6 @@ function weatherSkeleton() {
 
 map.on("click", (event) => {
   const { lat, lng } = event.latlng.wrap();
-  // Clicked on a fire? Show its details and the weather exactly at the fire
-  // (wind matters most there: it decides where the fire spreads).
   const fireIndex = map.hasLayer(fireLayer) ? fireLayer.fireAt(event.containerPoint) : -1;
   if (fireIndex >= 0) {
     const fire = fireLayer.getFire(fireIndex);
@@ -95,7 +82,6 @@ map.on("click", (event) => {
   }
 });
 
-// Кільце, що спалахує в точці кліку й розходиться (≈ 600 мс, не заважає наступному кліку).
 function flashAt(latlng) {
   if (FS.motion.reduced) return;
   if (pointFlash) map.removeLayer(pointFlash);
@@ -111,7 +97,6 @@ function flashAt(latlng) {
   ).finished.catch(() => {}).finally(() => { if (pointFlash === flash) { map.removeLayer(flash); pointFlash = null; } });
 }
 
-// Біля верху карти вікно сховалося б під кнопками шарів, а карту далі не зсунути: відкриваємо його під точкою.
 function popupPlacement(latlng, height) {
   const y = map.latLngToContainerPoint(latlng).y;
   const canPan = Math.max(0, -map.latLngToContainerPoint([WORLD_BOUNDS.getNorth(), latlng.lng]).y);
@@ -119,7 +104,6 @@ function popupPlacement(latlng, height) {
   return { className: below ? " is-below" : "", autoPan: !below };
 }
 
-// Marks a point, shows its weather in the sidebar and, for a fire, a popup with its details.
 async function showPoint(lat, lng, fire = null) {
   const latlng = L.latLng(lat, lng);
   document.body.classList.add("has-point");
@@ -144,7 +128,6 @@ async function showPoint(lat, lng, fire = null) {
   }
   flashAt(latlng);
 
-  // Панель розгортається з боку точки; на телефоні — шторка піднімається до половини.
   const cp = map.latLngToContainerPoint(latlng);
   const box = map.getContainer().getBoundingClientRect();
   if (window.fsSheet?.active) window.fsSheet.reveal(pointPanel, latlng);
@@ -156,7 +139,7 @@ async function showPoint(lat, lng, fire = null) {
     const weather = await getJson(`/api/weather?lat=${lat.toFixed(4)}&lon=${lng.toFixed(4)}`);
     if (requestId !== weatherRequestId) return;
     renderWeather(weather);
-    window.fsWind?.addSample(weather); // точне значення вітру в точці — і для шару вітру
+    window.fsWind?.addSample(weather);
   } catch (err) {
     if (requestId !== weatherRequestId) return;
     pointPanel.innerHTML = `<h2>Погода в точці</h2>

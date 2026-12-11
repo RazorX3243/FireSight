@@ -1,49 +1,37 @@
-// Вступ (DESIGN.md §6 п.16, §7 сцена 2): Земля очима супутника з реальними пожежами NASA,
-// політ до України, глобус «розгортається» в карту Меркатора й передає естафету Leaflet.
-// Раз за сеанс, лише на головній адресі (порожня або «#»), не на глибоких посиланнях.
-// «Пропустити» (кнопка, Esc, клік, коліщатко). Без WebGL або на слабкому пристрої — 2D-версія.
-// prefers-reduced-motion — вступу немає, одразу карта.
-//
-// Файл підключається першим у <body> (до карти), щоб завіса з'явилась до першого кадру карти.
-// Сцена Three.js — у js/intro-globe.js, вантажиться лише тоді, коли вступ справді показується.
-
 window.FS = window.FS || {};
 
 (() => {
   const SEEN_KEY = "fs-intro-seen";
-  const UA = { lat: 48.6, lon: 31.3 };     // центр України для камери й карти
-  const Z_HANDOFF = 4;                      // зум Leaflet, на якому площина глобуса збігається з картою
-  const Z_FINAL = 5.2;                      // куди карта долітає після вступу
+  const UA = { lat: 48.6, lon: 31.3 };
+  const Z_HANDOFF = 4;
+  const Z_FINAL = 5.2;
   const LAND_URL = "https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-110m.json";
-  const LOAD_LIMIT = 2600;                  // мс: якщо сцена не готова — одразу карта, щоб не тримати людину
+  const LOAD_LIMIT = 2600;
 
-  // Таймлайн (секунди від готовності сцени). Лід — глобус; цифра й підпис ідуть слідом, кнопка лише проявляється.
   const T = {
-    scan: [0, 0.9],        // глобус проявляється лінією сканера
-    approach: [0, 1.1],    // глобус наближається з глибини
-    turn: [0.15, 2.45],    // поворот до України
-    dive: [1.1, 2.45],     // наближення до України
-    copyIn: 0.25,          // цифра й підпис
-    lock: [1.55, 2.35],    // приціл «захоплює» Україну
-    morph: [2.2, 3.35],    // сфера → площина Меркатора
+    scan: [0, 0.9],
+    approach: [0, 1.1],
+    turn: [0.15, 2.45],
+    dive: [1.1, 2.45],
+    copyIn: 0.25,
+    lock: [1.55, 2.35],
+    morph: [2.2, 3.35],
     copyOut: 2.15,
-    reveal: [3.3, 3.95],   // скан відкриває справжню карту
+    reveal: [3.3, 3.95],
   };
 
   const hash = location.hash.replace(/^#\/?/, "");
   let seen = false;
-  try { seen = sessionStorage.getItem(SEEN_KEY) === "1"; } catch { /* приватний режим */ }
+  try { seen = sessionStorage.getItem(SEEN_KEY) === "1"; } catch { }
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (hash !== "" || seen || reduced || new URLSearchParams(location.search).has("nointro")) return;
-  try { sessionStorage.setItem(SEEN_KEY, "1"); } catch { /* нічого */ }
+  try { sessionStorage.setItem(SEEN_KEY, "1"); } catch { }
 
-  // ---------- маленькі допоміжні ----------
   const clamp01 = (v) => Math.min(1, Math.max(0, v));
   const lerp = (a, b, k) => a + (b - a) * k;
   const prog = ([a, b], t) => clamp01((t - a) / (b - a));
   const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
-  // cubic-bezier з токенів DESIGN.md (--ease-out, --ease-in-out), щоб 3D рухалось тією ж мовою, що й CSS.
   function bezier(str, fallback) {
     const m = (str || fallback).match(/cubic-bezier\(([^)]+)\)/);
     const [x1, y1, x2, y2] = (m ? m[1] : fallback.slice(13, -1)).split(",").map(Number);
@@ -60,7 +48,6 @@ window.FS = window.FS || {};
     };
   }
 
-  // Українська множина: 1 точка, 2 точки, 5 точок.
   function pointsWord(n) {
     const a = n % 10, b = n % 100;
     if (a === 1 && b !== 11) return "точка вогню";
@@ -68,7 +55,6 @@ window.FS = window.FS || {};
     return "точок вогню";
   }
 
-  // ---------- завіса: з'являється одразу, до першого кадру карти ----------
   const root = document.createElement("section");
   root.className = "intro";
   root.setAttribute("aria-label", "Вступ: пожежі на Землі зараз");
@@ -84,7 +70,6 @@ window.FS = window.FS || {};
       <p class="intro-caption">Супутники NASA шукають тепло на Землі…</p>
     </div>
     <button type="button" class="intro-skip">Пропустити <kbd>Esc</kbd></button>`;
-  // Лінія скан-відкриття живе поза завісою: завісу обрізає clip-path, а лінія має йти по її краю.
   const scanline = document.createElement("span");
   scanline.className = "intro-scanline";
   scanline.setAttribute("aria-hidden", "true");
@@ -107,8 +92,6 @@ window.FS = window.FS || {};
   let copyShown = false, copyHidden = false, countShown = false, revealStarted = false;
   const inertTargets = [];
 
-  // ---------- дані: суша (world-atlas, TopoJSON) і пожежі з шару карти ----------
-  // Пожежі не просимо вдруге: беремо з шару карти (fires-panel.js уже робить запит /api/fires).
   function readFires() {
     const layer = typeof fireLayer !== "undefined" ? fireLayer : null;
     if (!layer || !layer._count || !layer._rows) return null;
@@ -123,15 +106,12 @@ window.FS = window.FS || {};
     return { n, lon, lat, cls, total: layer._count };
   }
 
-  // TopoJSON → багатокутники: [[кільце, дірка, …], …], кільце = [[lon, lat], …]. Дельта-кодовані дуги, квантування з transform.
   function topoRings(topo, objectName) {
     const { scale: [sx, sy], translate: [tx, ty] } = topo.transform;
     const arcs = topo.arcs.map((arc) => {
       let x = 0, y = 0;
       return arc.map(([dx, dy]) => { x += dx; y += dy; return [x * sx + tx, y * sy + ty]; });
     });
-    // Кільця, що перетинають 180° (Чукотка, Фіджі) або оточують полюс (Антарктида), розгортаємо в неперервну
-    // довготу: тоді їх можна малювати зі зсувами −360/0/+360 без смуг через увесь світ.
     const ring = (ids) => {
       const out = [];
       ids.forEach((id) => {
@@ -144,7 +124,7 @@ window.FS = window.FS || {};
         while (d < -180) { out[i][0] += 360; d += 360; }
       }
       const drift = out[out.length - 1][0] - out[0][0];
-      if (Math.abs(drift) > 180) { // кільце навколо полюса: замикаємо через полюс
+      if (Math.abs(drift) > 180) {
         const pole = out.reduce((s, p) => s + p[1], 0) < 0 ? -90 : 90;
         out.push([out[out.length - 1][0], pole], [out[0][0], pole]);
       }
@@ -162,9 +142,8 @@ window.FS = window.FS || {};
 
   const landPromise = fetch(LAND_URL).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status))))
     .then((topo) => topoRings(topo, "land"))
-    .catch(() => []); // без суші глобус усе одно чесний: пожежі на місцях, сітка координат
+    .catch(() => []);
 
-  // ---------- завершення ----------
   function setInert(on) {
     if (on) {
       document.querySelectorAll("body > :not(.intro, .intro-scanline)").forEach((n) => {
@@ -175,7 +154,6 @@ window.FS = window.FS || {};
     }
   }
 
-  // Карта має бути видима (на іншій сторінці на телефоні #map прихована, розмір 0 → NaN у Leaflet).
   function mapReady() {
     if (typeof map === "undefined" || !map || !map.setView) return false;
     if (location.hash && location.hash !== "#") return false;
@@ -199,13 +177,11 @@ window.FS = window.FS || {};
     setInert(false);
   }
 
-  // Карта долітає до України вже сама: камера не зупиняється на стику.
   function landMap() {
     if (!mapReady()) return;
     map.flyTo([UA.lat, UA.lon], Z_FINAL, { duration: 1.1, easeLinearity: 0.2 });
   }
 
-  // Скан відкриває карту згори вниз: та сама «лінія сканера», що й скрізь на сайті.
   function reveal(duration) {
     if (revealStarted || done) return;
     revealStarted = true;
@@ -219,7 +195,6 @@ window.FS = window.FS || {};
     a.finished.catch(() => {}).finally(() => { cleanup(); landMap(); });
   }
 
-  // «Пропустити»: усе холоне одразу (160 мс) і карта вже на Україні.
   function skip() {
     if (done) return;
     if (revealStarted) { root.getAnimations().forEach((a) => a.finish()); return; }
@@ -235,10 +210,8 @@ window.FS = window.FS || {};
   el.skip.addEventListener("click", (e) => { e.stopPropagation(); skip(); });
   root.addEventListener("click", skip);
   root.addEventListener("wheel", skip, { passive: true });
-  // Перейшли на іншу сторінку під час вступу — просто прибрати завісу.
   window.addEventListener("hashchange", () => { if (!done) { revealStarted = true; setInert(false); cleanup(); } }, { once: true });
 
-  // ---------- копірайт: справжнє число з даних, або чесно «дані недоступні» ----------
   let firesData = null, firesFailed = false;
   function updateCopy(t) {
     if (!copyShown && t >= T.copyIn) {
@@ -258,7 +231,6 @@ window.FS = window.FS || {};
     if (!copyHidden && t >= T.copyOut) { copyHidden = true; el.copy.classList.add("is-out"); el.brand.classList.add("is-out"); }
   }
 
-  // Шукаємо пожежі, поки йде вступ (дані можуть прийти посеред польоту — тоді точки проступають).
   function pollFires() {
     if (done || firesData) return;
     const f = readFires();
@@ -268,19 +240,16 @@ window.FS = window.FS || {};
     setTimeout(pollFires, 120);
   }
 
-  // ---------- старт ----------
   async function start() {
     if (done || started) return;
     started = true;
     setInert(true);
-    // Підпис видно одразу: поки вантажиться глобус, людина вже знає, що це за сайт.
     copyShown = true;
     el.copy.classList.add("is-in");
     el.skip.focus({ preventScroll: true });
     placeMap(Z_HANDOFF);
     pollFires();
 
-    // Якщо 3D/дані вантажаться задовго — не тримаємо людину: одразу карта.
     loadTimer = setTimeout(() => { if (!globe?.ready) skip(); }, LOAD_LIMIT);
 
     const land = await landPromise;
@@ -311,7 +280,6 @@ window.FS = window.FS || {};
         if (firesData) globe.setFires(firesData);
       },
       onFail() { skip(); },
-      // Кадр сцени: стан камери й глобуса з таймлайну.
       tick(t) {
         if (done) return null;
         updateCopy(t);
@@ -325,7 +293,6 @@ window.FS = window.FS || {};
           morph: easeIO(prog(T.morph, t)),
           spin: t,
         };
-        // Приціл: кільце стискається на Україні й тихо зникає перед розгортанням.
         if (lock > 0 && lock < 1 && globe) {
           const p = globe.project(UA.lon, UA.lat);
           const k = easeOut(clamp01(lock / 0.6));

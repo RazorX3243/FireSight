@@ -1,9 +1,3 @@
-/* «Історія» і «Пожежа зсередини»: оповідь скролом. Власник — гілка D (yehor/design-story).
-   Шрами історії — колір згарища (--scar), не вогню. Палітра етапів — --story-* у base.css.
-   Нових кольорів тут немає: лише змінні з base.css і їхні суміші з прозорістю. */
-
-/* =============== «Пожежа зсередини»: заголовок =============== */
-
 .fire-head { padding: var(--s-5) var(--gutter) var(--s-5) max(var(--gutter), 4vw); }
 .fire-head .back { display: inline-flex; align-items: center; gap: var(--s-2); color: var(--muted); text-decoration: none; margin-bottom: var(--s-4); }
 .fire-head .back:hover { color: var(--text); }
@@ -15,7 +9,6 @@
 .story-sub { margin: 0; font-size: var(--fs-lg); line-height: var(--lh-lg); font-variant-numeric: tabular-nums; }
 .story-sub .loading-line { display: block; width: 220px; }
 
-/* =============== «Пожежа зсередини»: реальні розділи =============== */
 .story-data { position: relative; z-index: 1; background: var(--bg); }
 
 .chapter {
@@ -28,7 +21,6 @@
 .story-risk { display: flex; align-items: center; gap: var(--s-3); }
 .story-risk b { font-variant-numeric: tabular-nums; }
 
-/* «Куди піде вогонь»: велика година й площа, крива згарища = доріжка часу, компас вітру */
 .simf { margin-top: var(--s-5); }
 .simf-top { display: flex; align-items: flex-end; gap: var(--s-6); flex-wrap: wrap; margin-bottom: var(--s-4); }
 .simf-play {
@@ -60,7 +52,6 @@
 .simf-grid { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .simf-fill { fill: var(--sim-burned); }
 .simf-line { fill: none; stroke: var(--sim-burning); stroke-width: 2.5; stroke-linejoin: round; }
-/* майбутнє ще не настало: світла завіса з правого боку відступає за програвачем */
 .simf-past { position: absolute; inset: 0; background: color-mix(in oklch, var(--bg) 72%, transparent); transform-origin: right; transform: scaleX(1); }
 .simf-head { position: absolute; top: 0; bottom: 0; left: 0; width: 0; transform: translateX(0); }
 .simf-head i { position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: var(--text); }
@@ -83,7 +74,6 @@
 }
 .wind-big .icon { width: 48px; height: 48px; stroke-width: 2; }
 
-/* =============== «Історія»: мірило шрамів =============== */
 .hist-page { width: min(100%, var(--page-max)); margin: 0 auto; padding: var(--s-6) var(--gutter) 0; }
 .hist-intro { max-width: 760px; padding-bottom: var(--s-4); }
 #pages .hist-intro h1 { max-width: 16ch; font: 600 clamp(2.25rem, 1.4rem + 3vw, 3.5rem)/1 var(--font-display); font-variation-settings: "FLAR" 60; letter-spacing: -0.03em; text-wrap: balance; }
@@ -101,7 +91,6 @@
 
 .hist-left { min-width: 0; }
 
-/* решта пожеж: короткий список */
 .hist-more { padding: var(--s-5) 0 30vh; }
 #pages .hist-more h2 { margin: 0 0 var(--s-3); font-size: var(--fs-xl); line-height: 1.2; }
 .hist-more ul { margin: 0; padding: 0; list-style: none; columns: 2; column-gap: var(--s-8); }
@@ -134,7 +123,6 @@
 }
 .hist-readout-name { color: var(--muted); font-size: var(--fs-sm); }
 
-/* ---------- Історія на карті: легенда і вікно ---------- */
 .history-legend {
   width: 272px; padding: var(--s-3) var(--s-4);
   background: var(--surface); color: var(--text); border-radius: var(--r-md); box-shadow: var(--shadow-float);
@@ -169,10 +157,8 @@
   background: var(--accent); color: var(--on-accent); font: 600 var(--fs-xs)/1 var(--font-body); white-space: nowrap; cursor: pointer;
 }
 .history-zoom-btn:hover { background: var(--accent-hover); }
-.history-popup-stub { color: var(--muted); font-size: 10px; line-height: 1.2; }
+.history-popup-note { color: var(--muted); font-size: 10px; line-height: 1.2; }
 
-
-/* =============== Телефон =============== */
 @media (max-width: 800px) {
   .fire-head { padding: var(--s-6) var(--s-4) var(--s-5); }
   .chapter { min-height: 30vh; }
@@ -194,7 +180,6 @@
 .hist-intro .note-demo { white-space: normal; }
 @media (max-width: 800px) { .hist-kyiv-label { display: none; } }
 
-/* числа симуляції мають сталу ширину: блок вітру не перестрибує, коли гектарів стає більше */
 .simf-h, .simf-area { display: inline-block; text-align: left; }
 .simf-h { min-width: 2ch; }
 .simf-top { display: grid; grid-template-columns: 56px auto minmax(0, 1fr); gap: var(--s-4) var(--s-5); }

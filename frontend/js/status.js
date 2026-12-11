@@ -1,6 +1,3 @@
-// Стан сервера в шапці: іконка супутника. Перевіряємо → «на зв'язку» (зелена) / «немає зв'язку».
-// Підпис дублюється в aria-label, бо колір сам нічого не каже.
-
 const statusEl = document.getElementById("status");
 function setServerStatus(state, text) {
   statusEl.classList.remove("ok", "bad", "is-checking");

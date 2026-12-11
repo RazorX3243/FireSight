@@ -1,15 +1,3 @@
-"""Terrain height for the fire-spread simulation: how steep is it between two cells.
-
-Source: AWS Terrain Tiles ("Terrarium" format, open data on Amazon S3, no key):
-https://registry.opendata.aws/terrain-tiles/ . A world-wide mosaic of SRTM, GMTED,
-ETOPO1 and national elevation models, ~30 m detail on land. Every tile is a 256 × 256
-PNG where the height of a pixel is  R × 256 + G + B / 256 − 32768  metres.
-
-Why it matters: a fire runs uphill much faster (flames lean onto the slope and preheat
-the fuel above), and slower downhill. The simulation uses the FBP slope factor:
-    SF = exp(3.533 × (slope)^1.2)     (slope as rise/run; ~2.3× at 30 %, ~7× at 60 %, at most 10×)
-"""
-
 import math
 from concurrent.futures import ThreadPoolExecutor
 
@@ -19,12 +7,12 @@ from landcover import decode_png
 
 TILE_URL = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
 TILE = 256
-MAX_TILES = 16              # per simulation area (4 × 4)
+MAX_TILES = 16
 MIN_ZOOM, MAX_ZOOM = 3, 14
-EARTH_M_PER_PX_Z0 = 156543.03392   # Web Mercator metres per pixel at zoom 0 on the equator
+EARTH_M_PER_PX_Z0 = 156543.03392
 SOURCE = "AWS Terrain Tiles (SRTM, Copernicus/GMTED), ~30 м"
 
-_tiles: dict[tuple[int, int, int], list[float]] = {}   # small in-memory cache of decoded tiles
+_tiles: dict[tuple[int, int, int], list[float]] = {}
 _TILE_CACHE_MAX = 256
 
 
@@ -55,12 +43,7 @@ def _fetch_tile(client: httpx.Client, z: int, x: int, y: int) -> list[float]:
 
 def elevation_grid(south: float, west: float, north: float, east: float, rows: int, cols: int,
                    cell_m: float, timeout: float = 15.0) -> list[float] | None:
-    """Height (m, sea = 0) at the centre of every cell of a rows × cols lat/lon grid, row 0 = north.
-
-    None if the tiles could not be loaded (the simulation then runs on flat ground).
-    """
     lat_mid = (south + north) / 2.0
-    # Tile pixels about half a cell wide, but never more than MAX_TILES tiles.
     target = max(cell_m / 2.0, 5.0)
     zoom = round(math.log2(EARTH_M_PER_PX_Z0 * math.cos(math.radians(lat_mid)) / target))
     zoom = max(MIN_ZOOM, min(MAX_ZOOM, zoom))
@@ -97,24 +80,20 @@ def elevation_grid(south: float, west: float, north: float, east: float, rows: i
         lat = north - (r + 0.5) * dlat
         for c in range(cols):
             px, py = _world_px(lat, west + (c + 0.5) * dlon, zoom)
-            # Bilinear between the 4 nearest pixel centres: smooth slopes without stair steps.
             fx, fy = px - 0.5, py - 0.5
             ix, iy = math.floor(fx), math.floor(fy)
             ax, ay = fx - ix, fy - iy
             h = ((height_at(ix + 0.5, iy + 0.5) * (1 - ax) + height_at(ix + 1.5, iy + 0.5) * ax) * (1 - ay)
                  + (height_at(ix + 0.5, iy + 1.5) * (1 - ax) + height_at(ix + 1.5, iy + 1.5) * ax) * ay)
-            out.append(max(h, 0.0))  # sea floor depth does not matter: water does not burn
+            out.append(max(h, 0.0))
     return out
 
 
 def slope_factor(rise: float, run: float) -> float:
-    """How much faster (>1) or slower (<1) a fire goes along a step that climbs `rise` m over `run` m."""
     if run <= 0:
         return 1.0
     grade = abs(rise) / run
-    # FBP eq. 39; FBP caps it at 10 for steep ground, which this curve reaches smoothly at a 70 % slope.
     sf = math.exp(3.533 * min(grade, 0.7) ** 1.2)
     if rise >= 0:
         return sf
-    # Downhill the fire backs down slowly: a mild slow-down, never below half speed.
     return max(0.5, sf ** -0.3)

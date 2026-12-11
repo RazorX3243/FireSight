@@ -1,29 +1,16 @@
-// Сцена вступу: Земля в «хибному кольорі» супутника, реальні точки вогню, розгортання сфери в площину Меркатора.
-// Вантажиться з js/intro.js лише тоді, коли вступ показується. Three.js — через спільний FS.stage (js/three-stage.js).
-//
-// Ключ до безшовного переходу в карту: та сама сітка вершин у шейдері — це водночас сфера і площина Меркатора.
-// uMorph 0 → 1 розгортає її від центру до країв, а камера стає на висоту, де 1 радіан довготи займає стільки ж
-// пікселів, скільки в Leaflet на зумі передачі: 256·2^z / 2π. Тоді Україна на площині лягає точно туди,
-// де її намалює карта, і скан-лінія просто міняє наш знімок на справжній.
-//
-// FS.introGlobe(container, { land, center, zoom, mapRect, tick, onReady, onFail })
-//   → { ready, setFires(f), project(lon, lat) → {x, y}, destroy() }
-
 (() => {
   const TAU = Math.PI * 2;
   const RAD = Math.PI / 180;
-  const R = 1;                    // радіус глобуса у світових одиницях
-  const FOV = 45;                 // як у FS.stage
-  const MERC_MAX = 85.0511 * RAD; // межа Меркатора, як у Leaflet
+  const R = 1;
+  const FOV = 45;
+  const MERC_MAX = 85.0511 * RAD;
 
-  // Розмір точки (css px) і «дихання» за класом потужності (DESIGN.md §6 п.4): сильніша — більша, повільніша, глибша.
   const DOT = [1.5, 2.2, 3.2, 4.4];
   const AMP = [0.04, 0.09, 0.16, 0.26];
   const SPEED = [2.6, 2.1, 1.7, 1.3];
 
   const mercY = (lat) => Math.log(Math.tan(Math.PI / 4 + Math.max(-MERC_MAX, Math.min(MERC_MAX, lat)) / 2));
 
-  // Де на екрані стоїть глобус і яким він є на початку (css px). На ширших екранах — праворуч від тексту.
   function layout(w, h) {
     const wide = w >= 800;
     return wide
@@ -31,7 +18,6 @@
       : { cx: w * 0.5, cy: h * 0.4, r: Math.min(w * 0.42, h * 0.29) };
   }
 
-  // Еквідистантна текстура Землі: океан — колір чорнила (баклажан), суша — трохи світліша, берег — тонка лілова лінія.
   function paintEquirect(land, W) {
     const H = W / 2;
     const c = document.createElement("canvas");
@@ -40,14 +26,12 @@
     const x = (lon) => ((lon + 180) / 360) * W;
     const y = (lat) => ((90 - lat) / 180) * H;
     g.fillStyle = FS.color("ink"); g.fillRect(0, 0, W, H);
-    // Сітка координат кожні 15° — ледь помітна, як на прицілі приладу.
     g.strokeStyle = FS.rgba("on-ink-muted", 0.07); g.lineWidth = W / 4096;
     g.beginPath();
     for (let lon = -180; lon <= 180; lon += 15) { g.moveTo(x(lon), 0); g.lineTo(x(lon), H); }
     for (let lat = -75; lat <= 75; lat += 15) { g.moveTo(0, y(lat)); g.lineTo(W, y(lat)); }
     g.stroke();
     if (land.length) {
-      // Кожен багатокутник окремо (з дірками — evenodd), щоб розрізані по 180° шматки не перекривались.
       g.fillStyle = FS.color("ink-2");
       g.strokeStyle = FS.rgba("on-ink-muted", 0.5); g.lineWidth = W / 2600;
       land.forEach((poly) => {
@@ -59,8 +43,7 @@
     return c;
   }
 
-  // Спільні для сфери й площини функції шейдера.
-  const GLSL_COMMON = /* glsl */`
+  const GLSL_COMMON = `
     uniform float uLon, uLat, uMorph, uR;
     const float MERC_MAX = ${MERC_MAX.toFixed(6)};
     float merc(float lat) { float l = clamp(lat, -MERC_MAX, MERC_MAX); return log(tan(0.78539816 + l * 0.5)); }
@@ -69,7 +52,6 @@
       float c = cos(uLat), s = sin(uLat);
       return vec3(p.x, p.y * c - p.z * s, p.y * s + p.z * c);
     }
-    // Розгортання від центру до країв: середина вже площина, а краї ще досферюються.
     float unroll(vec3 n) {
       float d = acos(clamp(n.z, -1.0, 1.0)) / 3.14159265;
       return smoothstep(0.0, 1.0, uMorph * 2.2 - d * 1.2);
@@ -88,11 +70,10 @@
     const maxTex = renderer.capabilities.maxTextureSize || 4096;
     const texW = Math.min(high ? 4096 : 2048, maxTex);
     const tex = new THREE.CanvasTexture(paintEquirect(opts.land, texW));
-    tex.colorSpace = THREE.NoColorSpace;       // кольори токенів ідуть у кадр як є (без перерахунку гами)
+    tex.colorSpace = THREE.NoColorSpace;
     tex.wrapS = THREE.RepeatWrapping;
     tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
-    // Сітка: довгота відносно центру кадру [-π, π], широта [-90°, 90°]. Одна сітка — і сфера, і площина.
     const SX = high ? 288 : 160, SY = high ? 144 : 80;
     const ll = new Float32Array((SX + 1) * (SY + 1) * 3);
     const idx = [];
@@ -106,7 +87,7 @@
       idx.push(a, b, d, a, d, c);
     }
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(ll, 3)); // (lonRel, lat, 0) — справжню позицію рахує шейдер
+    geo.setAttribute("position", new THREE.BufferAttribute(ll, 3));
     geo.setIndex(idx);
 
     const uniforms = {
@@ -121,7 +102,7 @@
     const globe = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       uniforms,
       side: THREE.DoubleSide,
-      vertexShader: /* glsl */`
+      vertexShader: `
         ${GLSL_COMMON}
         varying vec2 vUv; varying vec3 vN; varying float vK;
         void main() {
@@ -131,14 +112,12 @@
           vUv = vec2((position.x + uLon) / 6.2831853 + 0.5, position.y / 3.14159265 + 0.5);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
         }`,
-      fragmentShader: /* glsl */`
+      fragmentShader: `
         uniform sampler2D uMap; uniform vec3 uRim; uniform float uMorph;
         varying vec2 vUv; varying vec3 vN; varying float vK;
         void main() {
           vec3 col = texture2D(uMap, vUv).rgb;
-          // Об'єм: м'яке світло зліва згори, на площині — рівне, як на знімку.
           float shade = mix(0.62 + 0.38 * max(dot(vN, normalize(vec3(-0.45, 0.5, 0.75))), 0.0), 1.0, vK);
-          // Край диска світлішає, як атмосфера на знімку з орбіти. Колір — лілове «на чорнилі».
           float rim = pow(1.0 - max(vN.z, 0.0), 2.6) * (1.0 - vK);
           gl_FragColor = vec4(col * shade + uRim * rim * 0.55, 1.0);
         }`,
@@ -160,7 +139,7 @@
       points = new THREE.Points(g, new THREE.ShaderMaterial({
         uniforms,
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-        vertexShader: /* glsl */`
+        vertexShader: `
           ${GLSL_COMMON}
           uniform float uTime, uIn, uPx, uDot[4], uAmp[4], uSpeed[4];
           attribute float seed;
@@ -171,7 +150,6 @@
             vec3 n; float k;
             vec3 p = place(lonRel, position.y, 0.004, n, k);
             float s = abs(seed);
-            // Точки «проступають» нерівно, як знімок, що приходить смугами.
             float appear = clamp((uIn - s * 0.55) / 0.45, 0.0, 1.0);
             float face = mix(smoothstep(0.05, 0.3, n.z), 1.0, k);
             float breathe = 1.0 + uAmp[c] * sin(uTime * uSpeed[c] + s * 6.2831853);
@@ -179,7 +157,7 @@
             gl_PointSize = uDot[c] * 2.6 * breathe * uPx * (0.6 + 0.4 * appear);
             gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
           }`,
-        fragmentShader: /* glsl */`
+        fragmentShader: `
           uniform vec3 uFire[4];
           varying float vCls, vA;
           void main() {
@@ -212,11 +190,11 @@
       uniforms.uMorph.value = st.morph;
 
       const { w, h } = size;
-      const f = (h / 2) / Math.tan((FOV / 2) * RAD);          // фокус у css px
+      const f = (h / 2) / Math.tan((FOV / 2) * RAD);
       const L = layout(w, h);
-      const D0 = R * Math.sqrt((f / L.r) ** 2 + 1);           // відстань, на якій радіус глобуса = L.r
+      const D0 = R * Math.sqrt((f / L.r) ** 2 + 1);
       const Dfar = D0 * 1.55;
-      const S = (256 * 2 ** opts.zoom) / TAU;                 // px на радіан у Leaflet на зумі передачі
+      const S = (256 * 2 ** opts.zoom) / TAU;
       const hPlane = (f * R) / S;
       const sc0 = (f * R) / (D0 - R);
       const sc1 = Math.min(S, Math.max(0.8 * S, 1.25 * sc0));
@@ -228,7 +206,6 @@
       camera.fov = FOV; camera.near = 0.01; camera.far = 100;
       camera.position.set(0, 0, D); camera.lookAt(0, 0, 0);
 
-      // Центр кадру їде з місця глобуса в центр області карти (вона не на весь екран: шапка, бічна колонка).
       const mr = opts.mapRect?.() || { left: 0, top: 0, width: w, height: h };
       const mx = mr.left + mr.width / 2, my = mr.top + mr.height / 2;
       const k = Math.min(1, 0.3 * st.dive + st.morph);
@@ -249,13 +226,12 @@
     return { frame, setFires, project };
   }
 
-  // ---------- 2D-версія (без WebGL або 3D не завантажилось): карта Меркатора наближається до України ----------
   function build2D(container, opts) {
     const cv = document.createElement("canvas");
     cv.className = "stage-canvas";
     container.appendChild(cv);
     const g = cv.getContext("2d");
-    const WORLD = 2048; // світ на зумі 3
+    const WORLD = 2048;
     const world = document.createElement("canvas");
     world.width = world.height = WORLD;
     const wg = world.getContext("2d");
@@ -293,7 +269,6 @@
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = container.clientWidth, h = container.clientHeight;
       if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
-      // Зум: від «увесь світ квадратом на папері» (там, де стояв би глобус) до зуму передачі.
       const L = layout(w, h);
       const z0 = Math.log2((L.r * 2) / 256);
       const k = Math.min(1, 0.55 * st.dive + 0.45 * st.morph);
@@ -301,7 +276,6 @@
       const scale = 2 ** z * 256 / WORLD;
       const mr = opts.mapRect?.() || { left: 0, top: 0, width: w, height: h };
       const cx = L.cx + (mr.left + mr.width / 2 - L.cx) * k, cy = L.cy + (mr.top + mr.height / 2 - L.cy) * k;
-      // На початку центр — середина світу, наприкінці — Україна.
       const wx = mx(st.lon) * k + (WORLD / 2) * (1 - k), wy = my(st.lat) * k + (WORLD / 2) * (1 - k);
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, w, h);

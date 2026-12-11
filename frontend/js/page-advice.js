@@ -1,8 +1,3 @@
-// Сторінка «Поради»: що робити при пожежі і спеці (#advice). Гілка C (DESIGN.md §8).
-// Раніше була окремим advice.html; тепер — маршрут, як інші сторінки.
-// Екстрені номери — великими цифрами; розділи мають різну форму (список, валізка, схема, кроки),
-// а не однакові картки. Зміст ліворуч підсвічує розділ, який зараз читають.
-
 const ADVICE_SECTIONS = [
   { id: "prevent", toc: "Як не допустити" },
   { id: "prepare", toc: "Як підготуватись" },
@@ -174,7 +169,6 @@ function renderAdvice() {
   const el = pageSection("advice");
   if (!el.firstChild) el.innerHTML = adviceHtml();
 
-  // Поява: номери проступають сканом, головний — першим.
   FS.motion.revealGroup([el.querySelector(".advice-head"), el.querySelector(".hotline-main"), ...el.querySelectorAll(".hotline-rest li")], { step: 50, max: 360, duration: FS.motion.ms("--d-panel") });
 
   const toc = el.querySelector(".advice-toc");
@@ -188,7 +182,6 @@ function renderAdvice() {
     if (toc.scrollWidth > toc.clientWidth) toc.scrollTo({ left: b.offsetLeft - 16, behavior: FS.motion.reduced ? "auto" : "smooth" });
   };
 
-  // Адреса не змінюється (#advice лишається), тому зміст — кнопки, а не посилання з #.
   btns.forEach((b) => b.addEventListener("click", () => {
     el.querySelector(`#tip-${b.dataset.to}`).scrollIntoView({ behavior: FS.motion.reduced ? "auto" : "smooth", block: "start" });
     setActive(b.dataset.to);

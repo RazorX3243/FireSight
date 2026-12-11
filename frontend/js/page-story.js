@@ -1,13 +1,8 @@
-// «Пожежа зсередини»: заголовок пожежі, потім реальні розділи, які веде скрол: карта, погода, симуляція.
-// #fire/c/<індекс у fireLayer._clusters> — пожежа зараз, #fire/h/<id> — пожежа з історії.
-
 let reportMap = null;
 let reportLayer = null;
 let reportObserver = null;
 let reportSimTimer = null;
 
-
-// Номер пожежної служби залежить від країни; для України — 101 і 112
 const EMERGENCY = {
   "Україна": "Пожежна служба: <b>101</b>, єдиний номер екстрених служб: <b>112</b>.",
   "Австралія": "В Австралії всі екстрені служби: <b>000</b>.",
@@ -31,8 +26,6 @@ function pluralUk(n, [one, few, many]) {
 
 const km1 = (v) => v.toLocaleString("uk-UA", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-
-// Загальні тексти етапів. Вони про те, як розвивається будь-яка лісова пожежа; дані цієї пожежі — окремим рядком.
 async function renderReport(params) {
   const el = pageSection("fire");
   const [kind, id] = params;
@@ -40,7 +33,6 @@ async function renderReport(params) {
   if (reportMap) { reportMap.remove(); reportMap = null; }
   clearInterval(reportSimTimer);
 
-  // Заголовок — одразу, до запитів.
   const known = !isHist && fireLayer._clusters ? fireLayer._clusters[+id] : null;
   const head0 = isHist ? (historyList?.fires.find((x) => x.id === id)?.name || "Пожежа з історії") : (known?.region?.split(", ").pop() || "Пожежа зараз");
   el.innerHTML = storyShellHtml(isHist, head0);
@@ -83,7 +75,6 @@ function storyShellHtml(isHist, title) {
   </div>`;
 }
 
-// ---------- реальні розділи: текст ліворуч, карта праворуч ----------
 function renderStoryData(el, story, isHist) {
   const text = el.querySelector("#report-text");
   reportMap = makePageMap(el.querySelector("#report-map"));
@@ -113,8 +104,6 @@ function renderStoryData(el, story, isHist) {
 
 const mapLine = (name) => FS.color(name);
 
-// Розділ із симуляцією: відтворюємо поширення по годинах, повзунок під текстом.
-// «Куди піде вогонь» як кіноплівка: велика година й площа, крива росту згарища (вона ж доріжка часу) і компас вітру.
 function simChapter(sim, note) {
   const H = sim.hours;
   const areas = Array.from({ length: H + 1 }, (_, h) => simAreaHa(sim, h));
@@ -149,7 +138,7 @@ function simChapter(sim, note) {
           <input type="range" min="0" max="${H}" step="1" value="0" aria-label="Година симуляції">
         </div>
         <div class="simf-ticks">${ticks.map((t) => `<span style="left:${(t / H) * 100}%">${t}</span>`).join("")}</div>
-        ${sim.stub ? `<p class="note-demo">Спрощена модель: вітер і вологість зараз, без рельєфу й гасіння</p>` : ""}
+        ${sim.demo ? `<p class="note-demo">Спрощена модель: вітер і вологість зараз, без рельєфу й гасіння</p>` : ""}
       </div>`,
     map(m, layer, section) {
       const renderer = L.canvas({ padding: 0.3 });
@@ -219,7 +208,7 @@ async function activeStory(c) {
       {
         title: "Погода на місці",
         html: w ? `<div class="facts"><div><span>Повітря</span><b>${fmt(w.temperature, "°", 0)}</b></div><div><span>Вологість</span><b>${fmt(w.humidity, "%")}</b></div><div><span>Вітер</span><b>${fmt(w.wind_speed, "")}</b><span>км/год${w.wind_direction == null ? "" : `, ${compassFrom(w.wind_direction)}`}</span></div></div>
-          ${lvl ? `<p class="story-risk"><span class="risk-swatch" data-level="${lvlN}"></span><span>Ризик пожежі тут: <b>${lvlN} з 5</b>, ${lvl.label.toLowerCase()} (індекс ${risk.score})${risk.stub ? ` <span class="note-demo">приблизна оцінка</span>` : ""}</span></p>` : ""}`
+          ${lvl ? `<p class="story-risk"><span class="risk-swatch" data-level="${lvlN}"></span><span>Ризик пожежі тут: <b>${lvlN} з 5</b>, ${lvl.label.toLowerCase()} (індекс ${risk.score})${risk.demo ? ` <span class="note-demo">приблизна оцінка</span>` : ""}</span></p>` : ""}`
           : `<div class="empty-state"><b>Погоду не вдалося завантажити</b><span>Сервер погоди не відповів. Спробуйте оновити сторінку пізніше.</span></div>`,
         map(m, layer) {
           const renderer = L.canvas({ padding: 0.3 });
@@ -250,7 +239,7 @@ async function historyStory(f) {
   const rKyiv = Math.sqrt((KYIV_AREA_KM2 * 1e6) / Math.PI);
   const sim = await fetchSimulation(f.lat, f.lon, 24);
   const year = historyYear(f);
-  const demo = historyList?.stub ? ` <span class="note-demo">цифри округлено</span>` : "";
+  const demo = historyList?.demo ? ` <span class="note-demo">цифри округлено</span>` : "";
   return {
     title: f.name,
     sub: `${[year, escapeHtml(f.country || "")].filter(Boolean).join(" · ")}${demo}`,
