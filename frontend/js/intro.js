@@ -77,7 +77,7 @@ window.FS = window.FS || {};
     <span class="intro-target" aria-hidden="true"><span class="intro-target-label">Україна</span></span>
     <div class="intro-brand" aria-hidden="true">
       <svg viewBox="0 0 22 22"><rect x="0" y="0" width="6" height="6"/><rect x="8" y="0" width="6" height="6"/><rect x="16" y="0" width="6" height="6"/><rect x="0" y="8" width="6" height="6"/><rect class="px-hot" x="8" y="8" width="6" height="6"/><rect x="16" y="8" width="6" height="6"/><rect x="0" y="16" width="6" height="6"/><rect x="8" y="16" width="6" height="6"/><rect x="16" y="16" width="6" height="6"/></svg>
-      <span>FireSight</span>
+      <span>THERMA</span>
     </div>
     <div class="intro-copy" aria-live="polite">
       <p class="intro-num"><span class="intro-num-value">&nbsp;</span></p>

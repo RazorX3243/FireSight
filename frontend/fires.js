@@ -1,4 +1,4 @@
-// FireSight — active fires layer (NASA FIRMS).
+// THERMA — active fires layer (NASA FIRMS).
 //
 // Tens of thousands of points are too many for ordinary Leaflet markers, so this layer
 // draws every fire itself on one <canvas>. Coordinates are projected to Web Mercator

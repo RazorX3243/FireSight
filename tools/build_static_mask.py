@@ -46,7 +46,7 @@ def download(url: str, path: str) -> None:
         print("Вже завантажено:", path)
         return
     print("Завантажую", url)
-    req = urllib.request.Request(url, headers={"User-Agent": "FireSight static-source mask"})
+    req = urllib.request.Request(url, headers={"User-Agent": "THERMA static-source mask"})
     with urllib.request.urlopen(req, timeout=120) as resp, open(path + ".part", "wb") as out:
         total = int(resp.headers.get("Content-Length") or 0)
         done = 0

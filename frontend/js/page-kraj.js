@@ -229,10 +229,10 @@ async function renderKraj(params) {
   });
   body.querySelector("#kraj-share").addEventListener("click", async () => {
     const url = location.href;
-    const text = score == null ? `FireSight: ${place.name}` : `Ризик пожежі в ${place.name}: ${score} з 100 (${riskLevel(score).label.toLowerCase()}). Пожеж за ${KRAJ_RADIUS_KM} км: ${near.length}.`;
+    const text = score == null ? `THERMA: ${place.name}` : `Ризик пожежі в ${place.name}: ${score} з 100 (${riskLevel(score).label.toLowerCase()}). Пожеж за ${KRAJ_RADIUS_KM} км: ${near.length}.`;
     const note = body.querySelector("#kraj-share-note");
     try {
-      if (navigator.share) await navigator.share({ title: "FireSight", text, url });
+      if (navigator.share) await navigator.share({ title: "THERMA", text, url });
       else { await navigator.clipboard.writeText(`${text} ${url}`); note.textContent = "Посилання скопійовано."; }
     } catch { note.textContent = url; }
   });

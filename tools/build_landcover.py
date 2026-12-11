@@ -52,7 +52,7 @@ def fetch_tile(s, w, year):
     url = WMS.format(s=s, w=w, n=s + TILE_DEG, e=w + TILE_DEG, px=px, year=year)
     for attempt in range(4):
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "FireSight/0.1 (student wildfire project)"})
+            req = urllib.request.Request(url, headers={"User-Agent": "THERMA/0.1 (student wildfire project)"})
             with urllib.request.urlopen(req, timeout=120) as r:
                 img = Image.open(io.BytesIO(r.read())).convert("RGBA")
             break

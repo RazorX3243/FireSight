@@ -189,7 +189,7 @@ def fwi(isi_value: float, bui_value: float) -> float:
 
 
 # ---------------------------------------------------------------------------
-# FWI -> FireSight index 0..100 and danger level
+# FWI -> THERMA index 0..100 and danger level
 # ---------------------------------------------------------------------------
 
 # EFFIS danger classes by FWI value, mapped onto our 0..100 scale so that every

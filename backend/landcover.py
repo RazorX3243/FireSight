@@ -338,7 +338,7 @@ def esri_cells(south: float, west: float, north: float, east: float, rows: int, 
     }
     try:
         response = httpx.get(ESRI_URL, params=params, timeout=timeout,
-                             headers={"User-Agent": "FireSight/0.1 (student wildfire project)"})
+                             headers={"User-Agent": "THERMA/0.1 (student wildfire project)"})
         response.raise_for_status()
         width, height, pixels = decode_png_gray(response.content)
     except (httpx.HTTPError, ValueError, OSError):

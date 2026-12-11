@@ -11,7 +11,7 @@ import time
 import unittest
 from pathlib import Path
 
-os.environ["FIRESIGHT_NO_WARMUP"] = "1"
+os.environ["THERMA_NO_WARMUP"] = "1"
 
 import main  # noqa: E402
 from fastapi import HTTPException  # noqa: E402

@@ -75,7 +75,7 @@ def elevation_grid(south: float, west: float, north: float, east: float, rows: i
     n_tiles = 2 ** zoom
     wanted = [(tx % n_tiles, ty) for ty in range(ty0, ty1 + 1) for tx in range(tx0, tx1 + 1) if 0 <= ty < n_tiles]
     try:
-        with httpx.Client(timeout=timeout, headers={"User-Agent": "FireSight/0.1 (student wildfire project)"}) as client:
+        with httpx.Client(timeout=timeout, headers={"User-Agent": "THERMA/0.1 (student wildfire project)"}) as client:
             with ThreadPoolExecutor(max_workers=8) as pool:
                 loaded = dict(zip(wanted, pool.map(lambda t: _fetch_tile(client, zoom, *t), wanted)))
     except (httpx.HTTPError, ValueError, OSError):

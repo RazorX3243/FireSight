@@ -1,4 +1,4 @@
-"""FireSight backend.
+"""THERMA backend.
 
 Day 1: health check, weather for any point on Earth (Open-Meteo),
 place search (OpenStreetMap Nominatim), NASA FIRMS key status.
@@ -88,9 +88,9 @@ GRID_STEPS = [0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 15, 20, 30]
 GRID_MAX_CELLS = 120
 
 HTTP_TIMEOUT = httpx.Timeout(15.0)
-USER_AGENT = "FireSight/0.1 (student wildfire project)"
+USER_AGENT = "THERMA/0.1 (student wildfire project)"
 
-app = FastAPI(title="FireSight API", version="0.2.0")
+app = FastAPI(title="THERMA API", version="0.2.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -800,7 +800,7 @@ async def warm_up() -> None:
 @app.on_event("startup")
 async def start_warm_up() -> None:
     global _warmup_task
-    if os.getenv("FIRESIGHT_NO_WARMUP") != "1":
+    if os.getenv("THERMA_NO_WARMUP") != "1":
         _warmup_task = asyncio.create_task(warm_up())  # in the background: the server answers at once
 
 

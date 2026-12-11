@@ -2,7 +2,7 @@
 # Every push to main redeploys automatically. Setup steps: README.md -> "Постійне посилання".
 services:
   - type: web
-    name: firesight
+    name: therma
     runtime: python
     plan: free
     branch: main

@@ -1,4 +1,6 @@
-# 🔥 FireSight
+# 🔥 THERMA
+
+**THERMA** — **THE**rmal **R**isk **M**apping & **A**nalysis: карта спеки й ризику пожеж.
 
 Вебзастосунок для моніторингу і прогнозування лісових пожеж у всьому світі.
 
@@ -67,15 +69,15 @@ backend\.venv\Scripts\python.exe -m uvicorn main:app --app-dir backend --port 80
 
 ## Постійне посилання (Render.com)
 
-GitHub Pages тут не підходить: він віддає лише статичні файли, а FireSight потребує Python-сервера
+GitHub Pages тут не підходить: він віддає лише статичні файли, а THERMA потребує Python-сервера
 (ключ NASA, кеш, розрахунок ризику). Тому сайт працює на **Render** (безкоштовно), підключеному до цього репозиторію:
 кожен злитий у `main` PR **оновлює сайт автоматично**. Налаштування в [`render.yaml`](render.yaml).
 
 **Один раз (робить власник репозиторію):**
 1. Зайти на https://render.com → **Get Started** → **GitHub** (вхід через свій GitHub-акаунт).
-2. **New +** → **Blueprint** → вибрати репозиторій **FireSight** → **Connect**.
+2. **New +** → **Blueprint** → вибрати репозиторій **FireSight** (назва репозиторію лишається старою) → **Connect**.
 3. Render прочитає `render.yaml` і попросить значення **FIRMS_KEY** — вставити свій ключ NASA → **Apply**.
-4. Через 2–3 хв сайт буде за адресою на кшталт `https://firesight.onrender.com`
+4. Через 2–3 хв сайт буде за адресою на кшталт `https://therma.onrender.com`
    (точна адреса — на сторінці сервісу в Render).
 5. Додати цю адресу в репозиторій: на GitHub **About** (⚙️ праворуч) → **Website** → вставити → **Save changes**.
 
